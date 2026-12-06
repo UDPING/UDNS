@@ -247,19 +247,20 @@ quiet() {
   fi
 }
 
-build_web() {
+build_web() (
   msg "Building the web panel..."
-  if [ web/node_modules/.package-lock.json -nt web/package-lock.json ]; then
+  cd web
+  if [ node_modules/.package-lock.json -nt package-lock.json ]; then
     echo "(1/3) npm packages are up to date"
   else
     echo "(1/3) Installing npm packages..."
-    quiet "npm ci" env -C web npm ci --no-audit --no-fund
+    quiet "npm ci" npm ci --no-audit --no-fund
   fi
   echo "(2/3) Checking types..."
-  quiet "the type check" env -C web node_modules/.bin/tsc --noEmit -p .
+  quiet "the type check" node_modules/.bin/tsc --noEmit -p .
   echo "(3/3) Bundling pages..."
-  quiet "the web build" env -C web node build.mjs
-}
+  quiet "the web build" node build.mjs
+)
 
 build_binaries() {
   local i=0 n=${#TARGETS[@]} arch out left right w t0 secs built ldflags
@@ -307,6 +308,12 @@ fi
 VERSION=''
 TARGETS=()
 case ${1:-} in
+  --release)
+    [[ $# == 2 && $2 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'usage: ./build.sh --release vMAJOR.MINOR.PATCH'
+    [ "$COMMIT" != unknown ] && [ -z "$DIRTY" ] || die 'release builds require a clean Git checkout'
+    VERSION=$2
+    TARGETS=("${ARCHES[@]}")
+    ;;
   --local)
     [[ $# == 2 && ( $2 == amd64 || $2 == arm64 ) ]] || die 'usage: ./build.sh --local amd64|arm64'
     VERSION=v0.1.0-dev
@@ -318,7 +325,7 @@ case ${1:-} in
     choose TARGETS "There are ${#ARCHES[@]} architectures available:" "${ARCHES[@]}"
     confirm
     ;;
-  *) die 'usage: ./build.sh [--local amd64|arm64]' ;;
+  *) die 'usage: ./build.sh [--local amd64|arm64 | --release vMAJOR.MINOR.PATCH]' ;;
 esac
 sync_geo
 build_web

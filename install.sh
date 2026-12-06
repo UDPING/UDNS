@@ -135,7 +135,7 @@ progress() {
 download() {
   local url=$1 out=$2 name=$3 total=$4 start
   start=$(now)
-  curl -fsSL -o "$out" "$url" &
+  curl -fsSL --retry 2 --connect-timeout 15 -o "$out" "$url" &
   CURL_PID=$!
   if [ -t 1 ]; then
     while kill -0 "$CURL_PID" 2>/dev/null; do
@@ -239,7 +239,6 @@ find_release() {
   [ -n "$VERSION" ] || die "github.com/$REPO has no release yet; run bash setup.sh from the checkout"
   [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "unexpected release name: $VERSION"
   SIZE=$(remote_size "https://github.com/$REPO/releases/download/$VERSION/udns-linux-$ARCH")
-  [ "$SIZE" != 0 ] || die "release $VERSION has no udns-linux-$ARCH"
 }
 
 # the address this server uses to reach the internet, like the panel finds it (no lookup service)
