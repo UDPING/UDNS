@@ -4,13 +4,13 @@ UDNS is a self-hosted DNS server and web panel. It can forward selected domains 
 
 ## Install from source
 
-Use an amd64 or arm64 Linux server with systemd, Bash, Git, curl, Go 1.27.4 or newer, Node.js and npm. You need root or `sudo` for installation; the build itself does not need root.
+Run on an amd64 or arm64 Linux VPS with systemd. Use root or `sudo`. On Debian/Ubuntu and Fedora/RHEL-family systems, setup installs missing system packages and fetches Go, Node.js and npm as needed.
 
 ```sh
-git clone https://github.com/UDPING/UDNS.git && cd UDNS && bash setup.sh
+curl -fsSL https://raw.githubusercontent.com/UDPING/UDNS/main/setup.sh -o udns-setup.sh && bash udns-setup.sh
 ```
 
-Already in the checkout? Run `bash setup.sh`. The installer prints the panel URL and sign-in details. To update a source install, pull the changes and run it again. The installer keeps existing data in `/etc/udns`.
+Already cloned? Run `git pull --ff-only && bash setup.sh`. The installer prints the panel URL and sign-in details. To update, run the same command again. Existing data in `/etc/udns` is kept.
 
 Moving from an earlier deployment? Back it up and stop the old service first. UDNS uses a new service and data directory; setup does not migrate old deployments.
 
