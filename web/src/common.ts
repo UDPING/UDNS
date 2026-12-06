@@ -1,4 +1,4 @@
-// Shared code for every DNS-UI page: API calls, the rail and top bar, theme and theme editor,
+// Shared code for every UDNS page: API calls, the rail and top bar, theme and theme editor,
 // modals, toasts, paging and small formatters.
 import { SPRITE } from './sprite';
 
@@ -11,7 +11,7 @@ export class ApiError extends Error {
 
 /** Calls api/v1/<path> (relative to the panel path). Throws ApiError with the server message. */
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, headers: { 'X-DNS-UI': '1' }, credentials: 'same-origin' };
+  const init: RequestInit = { method, headers: { 'X-UDNS': '1' }, credentials: 'same-origin' };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
@@ -140,7 +140,7 @@ export function renderRail() {
   if (!el) return;
   const active = el.getAttribute('data-rail');
   const wl = status ? status.whitelist : true;
-  let h = '<div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"></use></svg><span>DNS-UI</span></div><nav class="rail-nav" aria-label="Primary">';
+  let h = '<div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"></use></svg><span>UDNS</span></div><nav class="rail-nav" aria-label="Primary">';
   for (const n of NAV) {
     const off = n[0] === 'clients' && !wl;
     h += '<a href="' + n[3] + '" class="rail-item' + (off ? ' is-off' : '') + (n[0] === active ? ' is-active" aria-current="page' : '') + '"' + (off ? ' title="Switch to whitelist mode in the top bar to use Clients"' : '') + '>' + icon(n[2], 'icon-20') + '<span>' + n[1] + '</span></a>';
@@ -179,7 +179,7 @@ export function renderTopbar() {
     + '</div>';
 }
 
-const STATUS_KEY = 'dns-ui-status';
+const STATUS_KEY = 'udns-status';
 export async function refreshStatus(): Promise<Status | null> {
   try {
     status = await get<Status>('status');
@@ -216,7 +216,7 @@ async function toggleMode() {
 // ---------- theme and theme editor (stored per admin in the database) ----------
 
 const docEl = document.documentElement;
-const SKEY = 'dns-ui-style';
+const SKEY = 'udns-style';
 interface Style { accent: string; l7: string; l4: string; bgDark: string; bgLight: string; text: number; rail: number; mode?: string }
 const SDEF: Style = { accent: '', l7: '', l4: '', bgDark: 'graphite', bgLight: 'paper', text: 100, rail: 140 };
 let style: Style = (() => { try { return Object.assign({}, SDEF, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch { return Object.assign({}, SDEF); } })();
@@ -228,7 +228,7 @@ const BGS: { dark: Bg[]; light: Bg[] } = {
   light: [['paper', 'Paper', '#f4f6f8', null], ['white', 'White', '#ffffff', { bg: '#ffffff', surface: '#ffffff', 'surface-2': '#f3f4f6', border: '#e5e7eb', 'border-strong': '#d1d5db' }],
     ['warm', 'Warm', '#f6f3ee', { bg: '#f6f3ee', surface: '#fffdf9', 'surface-2': '#eee9e1', border: '#e4ddd2', 'border-strong': '#d3c9ba' }]],
 };
-function savedMode(): string { try { return localStorage.getItem('dns-ui-theme') || 'system'; } catch { return 'system'; } }
+function savedMode(): string { try { return localStorage.getItem('udns-theme') || 'system'; } catch { return 'system'; } }
 function effectiveTheme(): string {
   const m = savedMode();
   if (m === 'light' || m === 'dark') return m;
@@ -268,7 +268,7 @@ function saveStyle(sizeChanged = false) {
   if (sizeChanged) setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
 }
 function setMode(v: string) {
-  try { if (v === 'system') localStorage.removeItem('dns-ui-theme'); else localStorage.setItem('dns-ui-theme', v); } catch { /* ignore */ }
+  try { if (v === 'system') localStorage.removeItem('udns-theme'); else localStorage.setItem('udns-theme', v); } catch { /* ignore */ }
   docEl.classList.add('theme-anim');
   applyStyle();
   setTimeout(() => docEl.classList.remove('theme-anim'), 350);
@@ -280,7 +280,7 @@ async function loadTheme() {
     const me = await get<{ theme: (Style & { mode?: string }) | null }>('me');
     if (me && me.theme) {
       const t = me.theme;
-      if (t.mode) { try { if (t.mode === 'system') localStorage.removeItem('dns-ui-theme'); else localStorage.setItem('dns-ui-theme', t.mode); } catch { /* ignore */ } }
+      if (t.mode) { try { if (t.mode === 'system') localStorage.removeItem('udns-theme'); else localStorage.setItem('udns-theme', t.mode); } catch { /* ignore */ } }
       delete t.mode;
       style = Object.assign({}, SDEF, t);
       try { localStorage.setItem(SKEY, JSON.stringify(style)); } catch { /* ignore */ }
@@ -321,7 +321,7 @@ function bindEditor() {
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-te-close]')) { el.hidden = true; return; }
-    if (t.closest('[data-te-reset]')) { style = Object.assign({}, SDEF); try { localStorage.removeItem('dns-ui-theme'); } catch { /* ignore */ } saveStyle(true); drawEditor(); return; }
+    if (t.closest('[data-te-reset]')) { style = Object.assign({}, SDEF); try { localStorage.removeItem('udns-theme'); } catch { /* ignore */ } saveStyle(true); drawEditor(); return; }
     const m = t.closest('[data-mode]'); if (m) { setMode(m.getAttribute('data-mode')!); drawEditor(); return; }
     const b = t.closest<HTMLElement>('button.te-sw'); if (b) { (style as any)[b.getAttribute('data-k')!] = b.getAttribute('data-v'); saveStyle(); drawEditor(); }
   });
@@ -498,7 +498,7 @@ export function download(name: string, data: BlobPart, mime: string) {
 
 /** posts JSON and saves the streamed answer as a file */
 export async function downloadPost(path: string, body: unknown, fallbackName: string) {
-  const r = await fetch('api/v1/' + path, { method: 'POST', headers: { 'X-DNS-UI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+  const r = await fetch('api/v1/' + path, { method: 'POST', headers: { 'X-UDNS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
   if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch { /* ignore */ } throw new Error(m); }
   const cd = r.headers.get('Content-Disposition') || '';
   const name = (/filename="([^"]+)"/.exec(cd) || [])[1] || fallbackName;

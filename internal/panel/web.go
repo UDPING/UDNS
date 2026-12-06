@@ -21,13 +21,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
-	"github.com/Sir-MmD/dns-ui/internal/version"
-	"github.com/Sir-MmD/dns-ui/internal/webui"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
+	"github.com/UDPING/UDNS/internal/version"
+	"github.com/UDPING/UDNS/internal/webui"
 )
 
-const sessionCookie = "dns-ui-session"
+const sessionCookie = "udns-session"
 
 type webServer struct {
 	p      *Panel
@@ -256,8 +256,8 @@ func (w *webServer) app() http.Handler {
 			w.page(rw, r, "login.html")
 		case p == "/node.sh":
 			w.nodeScript(rw, r)
-		case strings.HasPrefix(p, "/dl/dns-ui-linux-"):
-			w.binary(rw, r, strings.TrimPrefix(p, "/dl/dns-ui-linux-"))
+		case strings.HasPrefix(p, "/dl/udns-linux-"):
+			w.binary(rw, r, strings.TrimPrefix(p, "/dl/udns-linux-"))
 		default:
 			file, ok := pages[p]
 			if !ok {
@@ -360,7 +360,7 @@ func exeSum() (string, error) {
 const releaseDownloads = "https://github.com/" + version.ReleaseRepo + "/releases/download/"
 
 const nodeSh = `#!/usr/bin/env bash
-# DNS-UI node installer. Run the install command from the panel's Nodes page: it checks this
+# UDNS node installer. Run the install command from the panel's Nodes page: it checks this
 # file's SHA-256 and passes the join token (bash node.sh --join TOKEN [--port 2097]).
 set -euo pipefail
 PANEL=%q
@@ -378,7 +378,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$TOKEN" ] || { echo "Run the install command from the panel's Nodes page."; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "Run as root."; exit 1; }
-[ -d /run/systemd/system ] || { echo "DNS-UI needs systemd."; exit 1; }
+[ -d /run/systemd/system ] || { echo "UDNS needs systemd."; exit 1; }
 case "$(uname -m)" in
   x86_64|amd64) ARCH=amd64;;
   aarch64|arm64) ARCH=arm64;;
@@ -392,29 +392,29 @@ fi
 # the panel's own binary is checked against its SHA-256; another CPU type comes straight from
 # GitHub with its certificate checked
 if [ "$ARCH" = "$PANEL_ARCH" ]; then
-  URL="${PANEL}dl/dns-ui-linux-${ARCH}"; SUM=$PANEL_SUM; INSECURE=-k
+  URL="${PANEL}dl/udns-linux-${ARCH}"; SUM=$PANEL_SUM; INSECURE=-k
 else
-  URL="${RELEASE_DOWNLOADS}${VERSION}/dns-ui-linux-${ARCH}"; SUM=""; INSECURE=""
+  URL="${RELEASE_DOWNLOADS}${VERSION}/udns-linux-${ARCH}"; SUM=""; INSECURE=""
 fi
-NEW=/usr/local/bin/dns-ui.new
-echo "Downloading DNS-UI $VERSION ($ARCH)..."
+NEW=/usr/local/bin/udns.new
+echo "Downloading UDNS $VERSION ($ARCH)..."
 mkdir -p /usr/local/bin
 curl -fsSL $INSECURE -o "$NEW" "$URL"
 if [ -n "$SUM" ] && ! echo "$SUM  $NEW" | sha256sum -c --quiet >/dev/null 2>&1; then
   rm -f "$NEW"; echo "The download does not match the panel's binary, stopping."; exit 1
 fi
 chmod +x "$NEW"
-mv -f "$NEW" /usr/local/bin/dns-ui
-mkdir -p /etc/dns-ui && chmod 700 /etc/dns-ui
-DNS_UI_JOIN="$TOKEN" /usr/local/bin/dns-ui node join ${PORT:+--port "$PORT"}
-cat > /etc/systemd/system/dns-ui.service <<'UNIT'
+mv -f "$NEW" /usr/local/bin/udns
+mkdir -p /etc/udns && chmod 700 /etc/udns
+UDNS_JOIN="$TOKEN" /usr/local/bin/udns node join ${PORT:+--port "$PORT"}
+cat > /etc/systemd/system/udns.service <<'UNIT'
 [Unit]
-Description=DNS-UI
+Description=UDNS
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/dns-ui run
+ExecStart=/usr/local/bin/udns run
 Restart=always
 RestartSec=2
 SuccessExitStatus=3
@@ -424,15 +424,15 @@ LimitNOFILE=1048576
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now dns-ui >/dev/null 2>&1
-systemctl restart dns-ui
+systemctl enable --now udns >/dev/null 2>&1
+systemctl restart udns
 echo "Node joined. The panel shows it online in a few seconds."
 `
 
 // binary serves this program to new nodes (another CPU type is fetched from GitHub releases).
 func (w *webServer) binary(rw http.ResponseWriter, r *http.Request, arch string) {
 	if arch != runtime.GOARCH {
-		http.Redirect(rw, r, releaseDownloads+versionString()+"/dns-ui-linux-"+arch, http.StatusFound)
+		http.Redirect(rw, r, releaseDownloads+versionString()+"/udns-linux-"+arch, http.StatusFound)
 		return
 	}
 	exe, err := os.Executable()
@@ -491,7 +491,7 @@ func (w *webServer) authed(h http.HandlerFunc) http.HandlerFunc {
 			writeErr(rw, 401, "sign in first")
 			return
 		}
-		if r.Method != http.MethodGet && r.Header.Get("X-DNS-UI") != "1" {
+		if r.Method != http.MethodGet && r.Header.Get("X-UDNS") != "1" {
 			writeErr(rw, 403, "missing request header")
 			return
 		}

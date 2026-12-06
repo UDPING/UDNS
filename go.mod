@@ -1,4 +1,4 @@
-module github.com/Sir-MmD/dns-ui
+module github.com/UDPING/UDNS
 
 go 1.27.4
 

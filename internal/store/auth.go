@@ -169,7 +169,7 @@ func (d *DB) DeleteSession(tok string) {
 
 // ---- API tokens ----
 
-const TokenPrefix = "dns-ui_"
+const TokenPrefix = "udns_"
 
 func (d *DB) Tokens() ([]*Token, error) {
 	rows, err := d.R.Query(`SELECT id,name,last4,created,last_used,expires FROM api_tokens ORDER BY id`)

@@ -19,7 +19,7 @@ function curl(base: string, r: Route): string {
   const q = (r.params || []).filter(p => p.in === 'query').map(p => p.name + '=…');
   let url = base + r.path + (q.length ? '?' + q.join('&') : '');
   if (r.upload) {
-    (r.params || []).filter(p => p.in === 'form').forEach(p => parts.push('-F ' + sh(p.name + (p.type === 'file' ? '=@dns-ui-backup.tar.zst' : '=…'))));
+    (r.params || []).filter(p => p.in === 'form').forEach(p => parts.push('-F ' + sh(p.name + (p.type === 'file' ? '=@udns-backup.tar.zst' : '=…'))));
   } else if (r.body) {
     parts.push("-H 'Content-Type: application/json'", '-d ' + sh(JSON.stringify(JSON.parse(r.body))));
   }

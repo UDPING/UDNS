@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/engine"
+	"github.com/UDPING/UDNS/internal/engine"
 )
 
 // metrics keeps short live series for the Overview (one sample every 3 s, 30 samples).

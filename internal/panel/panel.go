@@ -17,13 +17,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/dnssrv"
-	"github.com/Sir-MmD/dns-ui/internal/engine"
-	"github.com/Sir-MmD/dns-ui/internal/geo"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/pki"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/dnssrv"
+	"github.com/UDPING/UDNS/internal/engine"
+	"github.com/UDPING/UDNS/internal/geo"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/pki"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // Panel is the running panel.
@@ -58,7 +58,7 @@ func Open(dir string) (*Panel, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	db, err := store.Open(filepath.Join(dir, "dns-ui.db"))
+	db, err := store.Open(filepath.Join(dir, "udns.db"))
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}

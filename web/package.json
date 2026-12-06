@@ -1,5 +1,5 @@
 {
-  "name": "dns-ui-web",
+  "name": "udns-web",
   "private": true,
   "type": "module",
   "scripts": {

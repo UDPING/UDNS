@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/node"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/node"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 type poolUse struct {

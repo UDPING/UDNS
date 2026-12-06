@@ -170,7 +170,7 @@ start(async () => {
     const dl = t.closest('[data-del]');
     if (dl) {
       const n = nodes[+dl.getAttribute('data-del')!];
-      if (await confirmBox('Delete ' + n.name + '?', 'The panel stops using it. Uninstall it on the server with <span class="kbd">dns-ui</span>, option 9.')) {
+      if (await confirmBox('Delete ' + n.name + '?', 'The panel stops using it. Uninstall it on the server with <span class="kbd">udns</span>, option 9.')) {
         try { await del('nodes/' + n.id); toast(n.name + ' deleted'); await load(); } catch (er) { fail(er); }
       }
     }

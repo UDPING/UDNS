@@ -24,9 +24,9 @@ import (
 	"github.com/miekg/dns"
 	"golang.org/x/sys/unix"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/resolver"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/resolver"
 )
 
 // Mapper installs a Layer 4 mapping (client -> real address of name) on a node.

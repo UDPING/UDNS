@@ -1,4 +1,4 @@
-// Package engine is the forwarding side of DNS-UI. The panel server runs one for itself and every
+// Package engine is the forwarding side of UDNS. The panel server runs one for itself and every
 // node runs one: Layer 7 forwards HTTPS and HTTP by name (ports 443 and 80), Layer 4 forwards
 // TCP and UDP ports from pool IPs to the real address a client looked up (nftables DNAT).
 package engine
@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/geo"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/match"
-	"github.com/Sir-MmD/dns-ui/internal/resolver"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/geo"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/match"
+	"github.com/UDPING/UDNS/internal/resolver"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // GroupConf is a DNS group forwarded through this engine.

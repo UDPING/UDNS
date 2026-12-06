@@ -15,9 +15,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/match"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/match"
 )
 
 type testMapper func(context.Context, int64, int64, netip.Addr, netip.Addr, string) error

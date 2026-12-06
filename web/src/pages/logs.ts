@@ -106,7 +106,7 @@ start(async () => {
     kind: 'dns', body: $('log'), bar: $('log-pg'), froot: $('dns-f'), render: dnsRow, live: true,
     empty: '<div class="log-empty">No queries match these filters yet. New ones appear here as they arrive.</div>',
     filterCfg: {
-      store: 'dns-ui-views-dns', placeholder: 'Search, or spotify country:IR layer:l4 ms>100 -group:steam', ms: true, extra: rangeSel,
+      store: 'udns-views-dns', placeholder: 'Search, or spotify country:IR layer:l4 ms>100 -group:steam', ms: true, extra: rangeSel,
       alias: { country: 'cc', ip: 'client', domain: 'qname', q: 'qname', layer: 'mode', result: 'rcode' },
       fields: [
         { k: 'cc', label: 'Country', icon: 'i-pin', fmt: v => country(v), norm: up },
@@ -152,7 +152,7 @@ start(async () => {
       kind: 'conn', body: $('conn-rows'), bar: $('conn-pg'), froot: $('conn-f'), render: connRow, live: false,
       empty: '<tr><td colspan="9" class="log-empty">No connections match these filters</td></tr>',
       filterCfg: {
-        store: 'dns-ui-views-conn', placeholder: 'Search, or country:IR node:panel result:refused', extra: rangeSel,
+        store: 'udns-views-conn', placeholder: 'Search, or country:IR node:panel result:refused', extra: rangeSel,
         alias: { country: 'cc', ip: 'client' },
         fields: [
           { k: 'cc', label: 'Country', icon: 'i-pin', fmt: v => country(v), norm: up },
@@ -243,7 +243,7 @@ start(async () => {
       if (tab === 'dns' || tab === 'conn') {
         const f = tab === 'dns' ? dns.filter() : conn!.filter();
         toast('Preparing the file…');
-        await downloadPost('logs/' + tab + '/export', { filter: f, format }, 'dns-ui-' + tab + '.' + format);
+        await downloadPost('logs/' + tab + '/export', { filter: f, format }, 'udns-' + tab + '.' + format);
       } else {
         const r = await get('logs/' + tab + '?limit=5000');
         const rows = (r.rows as any[]).map(x => tab === 'audit'
@@ -253,8 +253,8 @@ start(async () => {
         if (format === 'csv') {
           const cols = rows.length ? Object.keys(rows[0]) : [];
           const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-          download('dns-ui-' + tab + '-' + stamp + '.csv', cols.join(',') + '\n' + rows.map(rw => cols.map(c => q((rw as any)[c])).join(',')).join('\n') + '\n', 'text/csv');
-        } else download('dns-ui-' + tab + '-' + stamp + '.json', JSON.stringify(rows, null, 2), 'application/json');
+          download('udns-' + tab + '-' + stamp + '.csv', cols.join(',') + '\n' + rows.map(rw => cols.map(c => q((rw as any)[c])).join(',')).join('\n') + '\n', 'text/csv');
+        } else download('udns-' + tab + '-' + stamp + '.json', JSON.stringify(rows, null, 2), 'application/json');
       }
     } catch (er) { fail(er); }
   });

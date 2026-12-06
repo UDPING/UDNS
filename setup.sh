@@ -30,4 +30,4 @@ if (( EUID != 0 )); then
 fi
 
 bash build.sh --local "$arch"
-exec "${sudo_cmd[@]}" env "DNS_UI_BIN=$PWD/dist/dns-ui-linux-$arch" bash install.sh
+exec "${sudo_cmd[@]}" env "UDNS_BIN=$PWD/dist/udns-linux-$arch" bash install.sh

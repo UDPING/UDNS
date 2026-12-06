@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/engine"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/engine"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // usageTracker adds up traffic per client (whitelist) or per IP (public mode) and decides who

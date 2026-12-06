@@ -6,7 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Sir-MmD/dns-ui/internal/match"
+	"github.com/UDPING/UDNS/internal/match"
 )
 
 // Target is where a group forwards to: the address clients get for L7.

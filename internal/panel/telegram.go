@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // Telegram's limit for files sent by bots.
@@ -139,7 +139,7 @@ func (p *Panel) notify(kind, text string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := p.tgSend(ctx, t, "DNS-UI: "+text); err != nil {
+		if err := p.tgSend(ctx, t, "UDNS: "+text); err != nil {
 			p.Log.Warn("telegram notification failed", "comp", "telegram", "err", err)
 		}
 	}()
@@ -173,7 +173,7 @@ func (p *Panel) sendBackup(ctx context.Context, reason string) error {
 		if parts > 1 {
 			n = fmt.Sprintf("%s.part%d", name, i+1)
 		} else {
-			caption = fmt.Sprintf("DNS-UI backup, %s, SHA-256 %s", humanBytes(size), sum[:16])
+			caption = fmt.Sprintf("UDNS backup, %s, SHA-256 %s", humanBytes(size), sum[:16])
 		}
 		if err := p.tgDocument(ctx, t, n, io.LimitReader(f, tgPart), caption); err != nil {
 			p.DB.Audit(store.AuditEntry{Kind: "backup", Event: "Backup", Details: reason + ", " + err.Error(), Result: "retry"})
@@ -181,7 +181,7 @@ func (p *Panel) sendBackup(ctx context.Context, reason string) error {
 		}
 	}
 	if parts > 1 {
-		p.tgSend(ctx, t, fmt.Sprintf("DNS-UI backup %s sent in %d parts, %s in total.\nSHA-256 of the whole file: %s\nRestore accepts all parts together, or join them with: cat %s.part* > %s", name, parts, humanBytes(size), sum, name, name))
+		p.tgSend(ctx, t, fmt.Sprintf("UDNS backup %s sent in %d parts, %s in total.\nSHA-256 of the whole file: %s\nRestore accepts all parts together, or join them with: cat %s.part* > %s", name, parts, humanBytes(size), sum, name, name))
 	}
 	enc := "unencrypted"
 	if t.BackupPassword != "" {

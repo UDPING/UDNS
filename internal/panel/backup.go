@@ -19,17 +19,17 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"golang.org/x/crypto/scrypt"
 
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // Backups are one .tar.zst with the database (logs included), the node CA and the SSL files.
-// With a password the archive is encrypted: "DNSUIENC1", salt, then AES-256-GCM chunks.
+// With a password the archive is encrypted: "UDNSENC1", salt, then AES-256-GCM chunks.
 
-const encMagic = "DNSUIENC1"
+const encMagic = "UDNSENC1"
 
 // BackupName is the file name for a backup made now.
 func BackupName(encrypted bool) string {
-	n := "dns-ui-backup-" + time.Now().Format("20060102-1504") + ".tar.zst"
+	n := "udns-backup-" + time.Now().Format("20060102-1504") + ".tar.zst"
 	if encrypted {
 		n += ".enc"
 	}
@@ -43,7 +43,7 @@ func (p *Panel) WriteBackup(w io.Writer, password string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	snap := filepath.Join(tmp, "dns-ui.db")
+	snap := filepath.Join(tmp, "udns.db")
 	// a consistent copy while the panel keeps writing
 	if _, err := p.DB.W.Exec(`VACUUM INTO ?`, snap); err != nil {
 		return fmt.Errorf("database snapshot: %w", err)
@@ -81,7 +81,7 @@ func (p *Panel) WriteBackup(w io.Writer, password string) error {
 		_, err = io.Copy(tw, f)
 		return err
 	}
-	if err := add(snap, "dns-ui.db"); err != nil {
+	if err := add(snap, "udns.db"); err != nil {
 		return err
 	}
 	for _, d := range []string{"pki", "ssl"} {
@@ -150,10 +150,10 @@ func (p *Panel) Restore(r io.Reader, password string) error {
 			if errors.Is(err, errBadPassword) {
 				return err
 			}
-			return fmt.Errorf("not a DNS-UI backup or a damaged one: %w", err)
+			return fmt.Errorf("not a UDNS backup or a damaged one: %w", err)
 		}
 		name := filepath.Clean(h.Name)
-		if strings.HasPrefix(name, "..") || filepath.IsAbs(name) || !(name == "dns-ui.db" || strings.HasPrefix(name, "pki/") || strings.HasPrefix(name, "ssl/")) {
+		if strings.HasPrefix(name, "..") || filepath.IsAbs(name) || !(name == "udns.db" || strings.HasPrefix(name, "pki/") || strings.HasPrefix(name, "ssl/")) {
 			continue
 		}
 		dst := filepath.Join(tmp, name)
@@ -170,7 +170,7 @@ func (p *Panel) Restore(r io.Reader, password string) error {
 		if written += n; written > limit {
 			return errors.New("the backup does not fit in the free disk space")
 		}
-		if name == "dns-ui.db" {
+		if name == "udns.db" {
 			found = true
 		}
 	}
@@ -178,7 +178,7 @@ func (p *Panel) Restore(r io.Reader, password string) error {
 		return errors.New("the backup has no database")
 	}
 	// make sure the database opens before replacing anything
-	test, err := store.Open(filepath.Join(tmp, "dns-ui.db"))
+	test, err := store.Open(filepath.Join(tmp, "udns.db"))
 	if err != nil {
 		return fmt.Errorf("the backup database does not open: %w", err)
 	}
@@ -187,8 +187,8 @@ func (p *Panel) Restore(r io.Reader, password string) error {
 		return errors.New("the backup has no admin account")
 	}
 	test.Close()
-	os.Remove(filepath.Join(tmp, "dns-ui.db-wal"))
-	os.Remove(filepath.Join(tmp, "dns-ui.db-shm"))
+	os.Remove(filepath.Join(tmp, "udns.db-wal"))
+	os.Remove(filepath.Join(tmp, "udns.db-shm"))
 	// stage next to the live files; main swaps them in before the database is opened again
 	stage := filepath.Join(p.Dir, "restore")
 	os.RemoveAll(stage)
@@ -203,13 +203,13 @@ func (p *Panel) Restore(r io.Reader, password string) error {
 // ApplyStagedRestore moves a staged restore into place. main calls it before opening the panel.
 func ApplyStagedRestore(dir string) error {
 	stage := filepath.Join(dir, "restore")
-	if _, err := os.Stat(filepath.Join(stage, "dns-ui.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(stage, "udns.db")); err != nil {
 		return nil
 	}
-	for _, s := range []string{"dns-ui.db-wal", "dns-ui.db-shm"} {
+	for _, s := range []string{"udns.db-wal", "udns.db-shm"} {
 		os.Remove(filepath.Join(dir, s))
 	}
-	if err := os.Rename(filepath.Join(stage, "dns-ui.db"), filepath.Join(dir, "dns-ui.db")); err != nil {
+	if err := os.Rename(filepath.Join(stage, "udns.db"), filepath.Join(dir, "udns.db")); err != nil {
 		return err
 	}
 	for _, d := range []string{"pki", "ssl"} {

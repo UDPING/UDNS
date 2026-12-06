@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
+	"github.com/UDPING/UDNS/internal/version"
 )
 
 const releasesAPI = "https://api.github.com/repos/" + version.ReleaseRepo + "/releases/latest"
@@ -121,7 +121,7 @@ func (p *Panel) applyUpdate(ctx context.Context, step func(string)) error {
 		return fmt.Errorf("backup: %w", err)
 	}
 	step("download")
-	want := "dns-ui-linux-" + runtime.GOARCH
+	want := "udns-linux-" + runtime.GOARCH
 	var url, sumURL string
 	for _, a := range r.Assets {
 		if a.Name == want {
@@ -225,9 +225,9 @@ func binarySum(ctx context.Context, arch string) (string, error) {
 		return "", err
 	}
 	for _, l := range strings.Split(string(sums), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && strings.TrimPrefix(f[1], "*") == "dns-ui-linux-"+arch && len(f[0]) == 64 {
+		if f := strings.Fields(l); len(f) == 2 && strings.TrimPrefix(f[1], "*") == "udns-linux-"+arch && len(f[0]) == 64 {
 			return f[0], nil
 		}
 	}
-	return "", fmt.Errorf("release %s has no checksum for dns-ui-linux-%s", version.Version, arch)
+	return "", fmt.Errorf("release %s has no checksum for udns-linux-%s", version.Version, arch)
 }

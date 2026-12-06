@@ -29,11 +29,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/engine"
-	"github.com/Sir-MmD/dns-ui/internal/geo"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/pki"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/engine"
+	"github.com/UDPING/UDNS/internal/geo"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/pki"
+	"github.com/UDPING/UDNS/internal/version"
 )
 
 // JoinToken is what the panel puts (base64 JSON) in the install command.
@@ -99,13 +99,13 @@ func joinMAC(key []byte, parts ...string) string {
 
 // RequestProof signs everything the node asks for, its certificate request included.
 func (r *JoinRequest) RequestProof(key []byte) string {
-	return joinMAC(key, "dns-ui join request", strconv.FormatInt(r.NodeID, 10), r.CSR,
+	return joinMAC(key, "udns join request", strconv.FormatInt(r.NodeID, 10), r.CSR,
 		strings.Join(r.Addrs, ","), r.Version, r.Arch, strconv.Itoa(r.Port))
 }
 
 // ResponseProof signs the panel's answer.
 func (r *JoinResponse) ResponseProof(key []byte) string {
-	return joinMAC(key, "dns-ui join response", r.Cert, r.CA, r.Name)
+	return joinMAC(key, "udns join response", r.Cert, r.CA, r.Name)
 }
 
 // State is stored in dir/node.json once joined.

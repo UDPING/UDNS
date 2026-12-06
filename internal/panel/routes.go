@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/version"
 )
 
 // route is one API call. The API is registered from the routes list and the API page in the
@@ -106,7 +106,7 @@ func (w *webServer) routes() []route {
 	return []route{
 		// ---- sign in ----
 		{Method: "POST", Path: "/login", Group: "Sign in", Title: "Sign in", Auth: public,
-			Desc:   "Signs in and sets the session cookie, for scripts that prefer a session to a token. Five wrong tries in 15 minutes block the address for 15 minutes. With two-factor sign-in on, the first call without a code answers need_code. Calls with a session cookie (not a token) must also send the header X-DNS-UI: 1 on every request that is not a GET.",
+			Desc:   "Signs in and sets the session cookie, for scripts that prefer a session to a token. Five wrong tries in 15 minutes block the address for 15 minutes. With two-factor sign-in on, the first call without a code answers need_code. Calls with a session cookie (not a token) must also send the header X-UDNS: 1 on every request that is not a GET.",
 			Params: []param{p("username", "body", "string", true, ""), p("password", "body", "string", true, ""), p("code", "body", "string", false, "the 6 digit two-factor code, when it is on")},
 			Body:   `{"username": "admin", "password": "secret password", "code": "123456"}`, Returns: `{"ok": true}  or  {"need_code": true}`, h: w.login},
 		{Method: "POST", Path: "/logout", Group: "Sign in", Title: "Sign out", Auth: public, Desc: "Ends the session of the cookie sent.", Returns: okJSON, h: w.logout},
@@ -174,8 +174,8 @@ func (w *webServer) routes() []route {
 			Params: []param{idParam}, Body: `{"name": "node-nl", "addr": "203.0.113.11", "api_port": 2097, "enabled": true, "l7": true, "l4": true, "pool": ["203.0.113.21", "203.0.113.22"]}`, Returns: nodeJSON, h: w.saveNode},
 		{Method: "PATCH", Path: "/nodes/{id}", Group: "Nodes", Title: "Turn a node on or off", Auth: admin, Desc: "A node that is off gets no traffic; its groups stay.",
 			Params: []param{idParam, p("enabled", "body", "boolean", true, "")}, Body: `{"enabled": false}`, Returns: okJSON, h: w.toggleNode},
-		{Method: "DELETE", Path: "/nodes/{id}", Group: "Nodes", Title: "Delete a node", Auth: admin, Desc: "Refused while DNS groups forward to it. Its certificate stops working at once; uninstall it on the server with dns-ui, option 9.", Params: []param{idParam}, Returns: okJSON, h: w.deleteNode},
-		{Method: "POST", Path: "/nodes/{id}/restart", Group: "Nodes", Title: "Restart a node", Auth: admin, Desc: "Restarts DNS-UI on the node (for the panel itself: its forwarding engine).", Params: []param{idParam}, Returns: okJSON, h: w.restartNode},
+		{Method: "DELETE", Path: "/nodes/{id}", Group: "Nodes", Title: "Delete a node", Auth: admin, Desc: "Refused while DNS groups forward to it. Its certificate stops working at once; uninstall it on the server with udns, option 9.", Params: []param{idParam}, Returns: okJSON, h: w.deleteNode},
+		{Method: "POST", Path: "/nodes/{id}/restart", Group: "Nodes", Title: "Restart a node", Auth: admin, Desc: "Restarts UDNS on the node (for the panel itself: its forwarding engine).", Params: []param{idParam}, Returns: okJSON, h: w.restartNode},
 		{Method: "POST", Path: "/nodes/{id}/update", Group: "Nodes", Title: "Update a node", Auth: admin,
 			Desc:   "Moves an online node to the panel's version now: it downloads the binary, checks its SHA-256 and restarts. The answer comes once the update has started; the node list shows live.updating, then the new version (or live.update_error). With nodes_too on (PUT /settings/update), nodes follow the panel on their own.",
 			Params: []param{idParam}, Returns: okJSON, h: w.updateNodeNow},
@@ -293,7 +293,7 @@ func (w *webServer) routes() []route {
 		{Method: "POST", Path: "/tokens", Group: "API tokens", Title: "New token", Auth: admin, Desc: "The secret is shown in this answer only.",
 			Params:  []param{p("name", "body", "string", true, ""), p("days", "body", "integer", false, "valid for this many days, 0 for no end")},
 			Body:    `{"name": "billing", "days": 365}`,
-			Returns: `{"token": {"id": 2, "name": "billing", "last4": "x9Qa", "created": 1796559600, "last_used": 0, "expires": 1828095600}, "secret": "dns-ui_…"}`, h: w.newToken},
+			Returns: `{"token": {"id": 2, "name": "billing", "last4": "x9Qa", "created": 1796559600, "last_used": 0, "expires": 1828095600}, "secret": "udns_…"}`, h: w.newToken},
 		{Method: "DELETE", Path: "/tokens/{id}", Group: "API tokens", Title: "Revoke a token", Auth: admin, Params: []param{idParam}, Returns: okJSON, h: w.deleteToken},
 
 		// ---- update ----
@@ -312,8 +312,8 @@ func (w *webServer) routes() []route {
 			},
 			Body: `{"current": "old password", "password": "new long password"}`, Returns: okJSON, h: w.putAccount},
 		{Method: "POST", Path: "/account/totp", Group: "Account", Title: "New two-factor secret", Auth: admin, Desc: "A secret and its otpauth:// link for an authenticator app; turn it on with PUT /account.",
-			Returns: `{"secret": "JBSWY3DPEHPK3PXP", "url": "otpauth://totp/DNS-UI:admin?secret=JBSWY3DPEHPK3PXP&issuer=DNS-UI"}`, h: w.totpSetup},
-		{Method: "POST", Path: "/panel/restart", Group: "Account", Title: "Restart the panel", Auth: admin, Desc: "Restarts DNS-UI on the panel server (systemd starts it again in a few seconds).", Returns: okJSON, h: w.panelRestart},
+			Returns: `{"secret": "JBSWY3DPEHPK3PXP", "url": "otpauth://totp/UDNS:admin?secret=JBSWY3DPEHPK3PXP&issuer=UDNS"}`, h: w.totpSetup},
+		{Method: "POST", Path: "/panel/restart", Group: "Account", Title: "Restart the panel", Auth: admin, Desc: "Restarts UDNS on the panel server (systemd starts it again in a few seconds).", Returns: okJSON, h: w.panelRestart},
 		{Method: "GET", Path: "/docs", Group: "Account", Title: "This documentation", Auth: admin, Desc: "Every API call, as JSON. The API page of the panel is made from it.", Returns: `{"version": "v0.2.0", "base": "https://panel.example.com:2053/secret/api/v1", "enabled": true, "routes": [{"method": "GET", "path": "/groups", ...}]}`, h: w.docs},
 	}
 }

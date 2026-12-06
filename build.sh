@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds DNS-UI for Linux. Run ./build.sh to choose the version and architectures, or pass
+# Builds UDNS for Linux. Run ./build.sh to choose the version and architectures, or pass
 # --local amd64 or --local arm64 for a source install. It downloads the newest geo files,
 # builds the web panel into the binary and writes the binaries and sha256sums.txt to dist/.
 set -euo pipefail
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 ARCHES=(amd64 arm64)
 GEO=internal/geo/data
 GEO_REL=https://github.com/Loyalsoldier/v2ray-rules-dat/releases
-VERSION_PKG=github.com/Sir-MmD/dns-ui/internal/version
+VERSION_PKG=github.com/UDPING/UDNS/internal/version
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   BOLD=$'\e[1m' BLUE=$'\e[1;34m' RED=$'\e[1;31m' YELLOW=$'\e[1;33m' OFF=$'\e[0m'
@@ -131,7 +131,7 @@ choose() {
 
 confirm() {
   local a names=() joined
-  for a in "${TARGETS[@]}"; do names+=("dns-ui-linux-$a"); done
+  for a in "${TARGETS[@]}"; do names+=("udns-linux-$a"); done
   printf -v joined '%s  ' "${names[@]}"
   echo
   printf '%sTargets (%d)%s %s\n\n' "$BOLD" ${#names[@]} "$OFF" "${joined%  }"
@@ -266,16 +266,16 @@ build_binaries() {
   built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   ldflags="-s -w -X $VERSION_PKG.Version=$VERSION -X $VERSION_PKG.Commit=$COMMIT -X $VERSION_PKG.Built=$built"
   mkdir -p dist
-  rm -f dist/dns-ui-linux-* dist/sha256sums.txt
+  rm -f dist/udns-linux-* dist/sha256sums.txt
   msg "Building binaries..."
   for arch in "${TARGETS[@]}"; do
     i=$((i + 1))
-    out=dist/dns-ui-linux-$arch
-    left="($i/$n) Building dns-ui-linux-$arch..."
+    out=dist/udns-linux-$arch
+    left="($i/$n) Building udns-linux-$arch..."
     printf '%s' "$left"
     t0=$SECONDS
     if ! CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$ldflags" \
-      -o "$out" ./cmd/dns-ui >"$TMP/log" 2>&1; then
+      -o "$out" ./cmd/udns >"$TMP/log" 2>&1; then
       echo
       error "the $arch build failed:"
       cat "$TMP/log" >&2
@@ -288,7 +288,7 @@ build_binaries() {
     printf "%${w}s\n" "$right"
   done
   msg "Writing checksums..."
-  (cd dist && sha256sum dns-ui-linux-* >sha256sums.txt)
+  (cd dist && sha256sum udns-linux-* >sha256sums.txt)
 }
 
 # --- main ----------------------------------------------------------------------------------
@@ -323,4 +323,4 @@ esac
 sync_geo
 build_web
 build_binaries
-msg "Built DNS-UI $VERSION ($COMMIT) in dist/"
+msg "Built UDNS $VERSION ($COMMIT) in dist/"

@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Sir-MmD/dns-ui/internal/logs"
+	"github.com/UDPING/UDNS/internal/logs"
 )
 
 // setL7 starts or stops the Layer 7 listeners (TCP 443 for TLS, TCP 80 for HTTP).

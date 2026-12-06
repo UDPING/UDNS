@@ -1,5 +1,5 @@
 /*
- * DNS-UI redesign: shared tokens and shell.
+ * UDNS redesign: shared tokens and shell.
  * Palette and scales follow vpn-ui's tokens.css (blue highlights, green only for online dots, slate surfaces in light, neutral graphite in dark,
  * status colours that clear 4.5:1 as text). Themes: light (default) and dark,
  * switched with data-theme on <html>; with no attribute the OS theme wins.

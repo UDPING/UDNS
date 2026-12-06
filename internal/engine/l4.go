@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Layer 4 runs in nftables, table "ip dns-ui":
+// Layer 4 runs in nftables, table "ip udns":
 //
 //	map g<ID>  client IP -> real IP, one per Layer 4 group, entries time out after 30 min idle
 //	chain l4_pre   pool IP + group ports -> mark the flow and DNAT to the client's entry in g<ID>
@@ -26,7 +26,7 @@ import (
 // The panel adds a map entry each time a client looks up a name of the group.
 
 const (
-	nftTable   = "dns-ui"
+	nftTable   = "udns"
 	markBase   = 0x0d5e0000
 	markMask   = 0xffff0000
 	mapTTL     = 30 * time.Minute

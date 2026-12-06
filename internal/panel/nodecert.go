@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/node"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/node"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // Node certificates are valid for 2 years. The panel renews one over the node's mTLS

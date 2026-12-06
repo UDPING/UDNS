@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // jobs runs the background work: usage, retention, geo files, updates, backups, certificates.

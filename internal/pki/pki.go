@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const PanelName = "dns-ui-panel"
+const PanelName = "udns-panel"
 
 // CA is the panel's certificate authority, which also issues the panel's client certificate.
 type CA struct {
@@ -56,7 +56,7 @@ func LoadOrCreateCA(dir string) (*CA, error) {
 		}
 		tpl := &x509.Certificate{
 			SerialNumber:          serial(),
-			Subject:               pkix.Name{CommonName: "DNS-UI node CA"},
+			Subject:               pkix.Name{CommonName: "UDNS node CA"},
 			NotBefore:             time.Now().Add(-time.Hour),
 			NotAfter:              time.Now().AddDate(20, 0, 0),
 			IsCA:                  true,
@@ -219,7 +219,7 @@ func NewNodeKey() (keyPEM, csrPEM []byte, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "dns-ui-node"}}, key)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "udns-node"}}, key)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,7 +235,7 @@ func SelfSigned(hosts []string) (tls.Certificate, error) {
 	}
 	tpl := &x509.Certificate{
 		SerialNumber: serial(),
-		Subject:      pkix.Name{CommonName: "DNS-UI"},
+		Subject:      pkix.Name{CommonName: "UDNS"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(10, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature,

@@ -24,8 +24,8 @@ import (
 
 	"golang.org/x/crypto/acme"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // acmeState gets and renews the panel certificate from Let's Encrypt (HTTP-01 on port 80, or
@@ -39,10 +39,10 @@ type acmeState struct {
 	lastWarn time.Time // last failed renewal reported, so hourly retries do not flood Telegram
 }
 
-// acmeDirectory is Let's Encrypt, or the ACME server in DNS_UI_ACME_DIRECTORY (its staging
+// acmeDirectory is Let's Encrypt, or the ACME server in UDNS_ACME_DIRECTORY (its staging
 // server, or a test CA such as Pebble).
 func acmeDirectory() string {
-	if u := os.Getenv("DNS_UI_ACME_DIRECTORY"); u != "" {
+	if u := os.Getenv("UDNS_ACME_DIRECTORY"); u != "" {
 		return u
 	}
 	return acme.LetsEncryptURL

@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
-	"github.com/Sir-MmD/dns-ui/internal/totp"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
+	"github.com/UDPING/UDNS/internal/totp"
+	"github.com/UDPING/UDNS/internal/version"
 )
 
 // ---- sign in ----

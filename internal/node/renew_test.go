@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/pki"
+	"github.com/UDPING/UDNS/internal/pki"
 )
 
 // testNode makes a CA and a node 2 with a certificate valid until notAfter.

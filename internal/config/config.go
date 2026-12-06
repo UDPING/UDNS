@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // General is Settings > General.
@@ -97,7 +97,7 @@ func DefaultGeneral() General {
 }
 
 func DefaultSSL() SSL {
-	return SSL{Method: "none", HTTPPort: 80, CertPath: "/etc/dns-ui/ssl/fullchain.pem", KeyPath: "/etc/dns-ui/ssl/privkey.pem", AutoRenew: true}
+	return SSL{Method: "none", HTTPPort: 80, CertPath: "/etc/udns/ssl/fullchain.pem", KeyPath: "/etc/udns/ssl/privkey.pem", AutoRenew: true}
 }
 
 func DefaultDNS() DNS {

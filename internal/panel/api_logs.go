@@ -11,9 +11,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 type logReq struct {
@@ -170,7 +170,7 @@ func (w *webServer) logExport(rw http.ResponseWriter, r *http.Request) {
 	} else {
 		rw.Header().Set("Content-Type", "application/json")
 	}
-	rw.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="dns-ui-%s-%s.%s"`, kind, stamp, ext))
+	rw.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="udns-%s-%s.%s"`, kind, stamp, ext))
 	var cw *csv.Writer
 	first := true
 	if csvOut {

@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/geo"
-	"github.com/Sir-MmD/dns-ui/internal/resolver"
-	"github.com/Sir-MmD/dns-ui/internal/store"
-	"github.com/Sir-MmD/dns-ui/internal/totp"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/geo"
+	"github.com/UDPING/UDNS/internal/resolver"
+	"github.com/UDPING/UDNS/internal/store"
+	"github.com/UDPING/UDNS/internal/totp"
+	"github.com/UDPING/UDNS/internal/version"
 )
 
 const secretMask = "********"
@@ -480,7 +480,7 @@ func (w *webServer) telegramTest(rw http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	t := config.LoadTelegram(w.p.DB)
-	if err := w.p.tgSend(ctx, t, "DNS-UI: test message. A backup follows."); err != nil {
+	if err := w.p.tgSend(ctx, t, "UDNS: test message. A backup follows."); err != nil {
 		writeErr(rw, 502, err.Error())
 		return
 	}

@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/Sir-MmD/dns-ui/internal/geo"
+	"github.com/UDPING/UDNS/internal/geo"
 )
 
 func TestMatch(t *testing.T) {

@@ -1,4 +1,4 @@
-// Package store keeps everything in one SQLite file (dns-ui.db): settings, admins, sessions,
+// Package store keeps everything in one SQLite file (udns.db): settings, admins, sessions,
 // API tokens, nodes, DNS groups, clients and the logs (see internal/logs).
 package store
 

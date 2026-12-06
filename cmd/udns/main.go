@@ -1,4 +1,4 @@
-// Command dns-ui is the DNS-UI panel and node in one binary.
+// Command udns is the UDNS panel and node in one binary.
 package main
 
 import (
@@ -19,25 +19,25 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/node"
-	"github.com/Sir-MmD/dns-ui/internal/panel"
-	"github.com/Sir-MmD/dns-ui/internal/store"
-	"github.com/Sir-MmD/dns-ui/internal/version"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/node"
+	"github.com/UDPING/UDNS/internal/panel"
+	"github.com/UDPING/UDNS/internal/store"
+	"github.com/UDPING/UDNS/internal/version"
 	"golang.org/x/sys/unix"
 )
 
 func dataDir() string {
-	if d := os.Getenv("DNS_UI_DIR"); d != "" {
+	if d := os.Getenv("UDNS_DIR"); d != "" {
 		return d
 	}
-	return "/etc/dns-ui"
+	return "/etc/udns"
 }
 
 // usage is all a person needs: the menu. The other commands (run, version, uri, setting,
 // node join) are for systemd and the installers.
 func usage() {
-	fmt.Println("DNS-UI " + version.Version + "\n\nRun dns-ui as root to open the menu.")
+	fmt.Println("UDNS " + version.Version + "\n\nRun udns as root to open the menu.")
 }
 
 func main() {
@@ -51,7 +51,7 @@ func main() {
 	case "run":
 		err = run()
 	case "version", "-v", "--version":
-		fmt.Printf("dns-ui %s", version.Version)
+		fmt.Printf("udns %s", version.Version)
 		if version.Commit != "" {
 			fmt.Printf(" (%s, built %s)", version.Commit, version.Built)
 		}
@@ -62,8 +62,8 @@ func main() {
 		err = setting(args[1:])
 	case "node":
 		if len(args) >= 2 && args[1] == "join" {
-			// the token comes in DNS_UI_JOIN (node.sh), or as the next argument
-			token, rest := os.Getenv("DNS_UI_JOIN"), args[2:]
+			// the token comes in UDNS_JOIN (node.sh), or as the next argument
+			token, rest := os.Getenv("UDNS_JOIN"), args[2:]
 			if token == "" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 				token, rest = rest[0], rest[1:]
 			}
@@ -152,13 +152,13 @@ func openDB() (*store.DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return store.Open(filepath.Join(dir, "dns-ui.db"))
+	return store.Open(filepath.Join(dir, "udns.db"))
 }
 
 func setting(args []string) error {
 	fs := flag.NewFlagSet("setting", flag.ExitOnError)
 	user := fs.String("username", "", "admin username")
-	pass := fs.String("password", "", "admin password (or DNS_UI_PASSWORD, which ps does not show)")
+	pass := fs.String("password", "", "admin password (or UDNS_PASSWORD, which ps does not show)")
 	port := fs.Int("port", 0, "panel port")
 	path := fs.String("path", "", "panel path, like /secret/")
 	reset2fa := fs.Bool("reset-2fa", false, "turn two-factor sign-in off")
@@ -168,7 +168,7 @@ func setting(args []string) error {
 	show := fs.Bool("show", false, "print the current settings")
 	fs.Parse(args)
 	if *pass == "" {
-		*pass = os.Getenv("DNS_UI_PASSWORD")
+		*pass = os.Getenv("UDNS_PASSWORD")
 	}
 	db, err := openDB()
 	if err != nil {
@@ -224,7 +224,7 @@ func setting(args []string) error {
 		if err := db.PutJSON(config.KeyGeneral, gen); err != nil {
 			return err
 		}
-		fmt.Println("Panel address changed. Restart to apply: systemctl restart dns-ui")
+		fmt.Println("Panel address changed. Restart to apply: systemctl restart udns")
 	}
 	if *sslMethod != "" || *email != "" {
 		ssl := config.LoadSSL(db)
@@ -408,8 +408,8 @@ var menuItems = []menuItem{
 }
 
 func menu() {
-	if os.Geteuid() != 0 && os.Getenv("DNS_UI_DIR") == "" {
-		errorf("run dns-ui as root")
+	if os.Geteuid() != 0 && os.Getenv("UDNS_DIR") == "" {
+		errorf("run udns as root")
 		os.Exit(1)
 	}
 	p := prompter{bufio.NewReader(os.Stdin)}
@@ -419,13 +419,13 @@ func menu() {
 		if isNode {
 			role = "node"
 		}
-		out, _ := exec.Command("systemctl", "is-active", "dns-ui").Output()
+		out, _ := exec.Command("systemctl", "is-active", "udns").Output()
 		state := strings.TrimSpace(string(out))
 		if state == "" {
 			state = "unknown"
 		}
 		fmt.Println()
-		msg("DNS-UI %s (%s, %s)", version.Version, role, state)
+		msg("UDNS %s (%s, %s)", version.Version, role, state)
 		valid := map[string]bool{}
 		for _, it := range menuItems {
 			if it.panel && isNode {
@@ -460,22 +460,22 @@ func menu() {
 		case "5":
 			err = resetTwoFactor(p)
 		case "6":
-			msg("Restarting DNS-UI...")
-			err = quietRun("systemctl", "restart", "dns-ui")
+			msg("Restarting UDNS...")
+			err = quietRun("systemctl", "restart", "udns")
 		case "7":
-			if p.yesNo("Stop DNS-UI? It stops answering DNS until a restart.", true) {
-				msg("Stopping DNS-UI...")
-				err = quietRun("systemctl", "stop", "dns-ui")
+			if p.yesNo("Stop UDNS? It stops answering DNS until a restart.", true) {
+				msg("Stopping UDNS...")
+				err = quietRun("systemctl", "stop", "udns")
 			}
 		case "8":
-			sh("journalctl", "-u", "dns-ui", "-n", "100", "--no-pager")
+			sh("journalctl", "-u", "udns", "-n", "100", "--no-pager")
 		case "9":
 			dir := dataDir()
 			if !looksLikeData(dir) {
-				errorf("%s does not look like DNS-UI's data folder, so it is not removed", dir)
+				errorf("%s does not look like UDNS's data folder, so it is not removed", dir)
 				break
 			}
-			if p.yesNo("Remove DNS-UI and all its data in "+dir+"?", false) {
+			if p.yesNo("Remove UDNS and all its data in "+dir+"?", false) {
 				uninstall(dir)
 				return
 			}
@@ -545,7 +545,7 @@ func changeSignIn(p prompter) error {
 	}
 }
 
-// saveGeneral changes the panel settings, then restarts DNS-UI and shows the new address.
+// saveGeneral changes the panel settings, then restarts UDNS and shows the new address.
 func saveGeneral(change func(*config.General)) error {
 	db, err := openDB()
 	if err != nil {
@@ -558,8 +558,8 @@ func saveGeneral(change func(*config.General)) error {
 	if err != nil {
 		return err
 	}
-	msg("Restarting DNS-UI...")
-	if err := quietRun("systemctl", "restart", "dns-ui"); err != nil {
+	msg("Restarting UDNS...")
+	if err := quietRun("systemctl", "restart", "udns"); err != nil {
 		return err
 	}
 	return showAddress()
@@ -620,12 +620,12 @@ func resetTwoFactor(p prompter) error {
 	return setting([]string{"--reset-2fa"})
 }
 
-// looksLikeData reports whether dir is DNS-UI's data folder, which uninstall deletes whole.
+// looksLikeData reports whether dir is UDNS's data folder, which uninstall deletes whole.
 func looksLikeData(dir string) bool {
-	if filepath.Clean(dir) == "/etc/dns-ui" {
+	if filepath.Clean(dir) == "/etc/udns" {
 		return true
 	}
-	for _, f := range []string{"dns-ui.db", "node/node.json"} {
+	for _, f := range []string{"udns.db", "node/node.json"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			return true
 		}
@@ -634,7 +634,7 @@ func looksLikeData(dir string) bool {
 }
 
 func uninstall(dir string) {
-	msg("Removing DNS-UI...")
+	msg("Removing UDNS...")
 	var failed []string
 	note := func(what string, err error) {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -642,15 +642,15 @@ func uninstall(dir string) {
 		}
 	}
 	fmt.Println("(1/4) Stopping the service...")
-	quietRun("systemctl", "disable", "--now", "dns-ui")
+	quietRun("systemctl", "disable", "--now", "udns")
 	fmt.Println("(2/4) Removing the systemd service...")
-	note("service", os.Remove("/etc/systemd/system/dns-ui.service"))
+	note("service", os.Remove("/etc/systemd/system/udns.service"))
 	quietRun("systemctl", "daemon-reload")
 	fmt.Println("(3/4) Removing the nftables rules...")
-	quietRun("nft", "delete", "table", "ip", "dns-ui")
+	quietRun("nft", "delete", "table", "ip", "udns")
 	fmt.Println("(4/4) Deleting " + dir + " and the binary...")
 	note(dir, os.RemoveAll(dir))
-	bins := []string{"/usr/local/bin/dns-ui", "/usr/local/bin/dns-ui.new"}
+	bins := []string{"/usr/local/bin/udns", "/usr/local/bin/udns.new"}
 	if exe, err := os.Executable(); err == nil {
 		bins = append(bins, exe)
 	}
@@ -663,5 +663,5 @@ func uninstall(dir string) {
 		}
 		return
 	}
-	fmt.Println("DNS-UI is removed.")
+	fmt.Println("UDNS is removed.")
 }

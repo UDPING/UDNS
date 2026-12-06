@@ -63,5 +63,5 @@ func Step(secret, c string) (uint64, bool) {
 
 // URL is the otpauth:// link authenticator apps import.
 func URL(secret, account string) string {
-	return fmt.Sprintf("otpauth://totp/%s?secret=%s&issuer=%s", url.PathEscape("DNS-UI:"+account), secret, url.QueryEscape("DNS-UI"))
+	return fmt.Sprintf("otpauth://totp/%s?secret=%s&issuer=%s", url.PathEscape("UDNS:"+account), secret, url.QueryEscape("UDNS"))
 }

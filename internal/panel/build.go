@@ -4,13 +4,13 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/dnssrv"
-	"github.com/Sir-MmD/dns-ui/internal/engine"
-	"github.com/Sir-MmD/dns-ui/internal/logs"
-	"github.com/Sir-MmD/dns-ui/internal/match"
-	"github.com/Sir-MmD/dns-ui/internal/resolver"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/dnssrv"
+	"github.com/UDPING/UDNS/internal/engine"
+	"github.com/UDPING/UDNS/internal/logs"
+	"github.com/UDPING/UDNS/internal/match"
+	"github.com/UDPING/UDNS/internal/resolver"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // snapshot is everything read from the database for one rebuild.

@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Sir-MmD/dns-ui/internal/config"
-	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/UDPING/UDNS/internal/config"
+	"github.com/UDPING/UDNS/internal/store"
 )
 
 // Nodes follow the panel's version. With "Update nodes too" on, a node that answers with
@@ -77,7 +77,7 @@ func (m *nodeManager) updateNode(r *remoteNode, arch, from string) error {
 	if c != nil {
 		var sum string
 		if sum, err = binarySum(ctx, arch); err == nil {
-			err = c.Update(ctx, m.p.web.baseURL(nil)+"dl/dns-ui-linux-"+arch, sum)
+			err = c.Update(ctx, m.p.web.baseURL(nil)+"dl/udns-linux-"+arch, sum)
 		}
 	}
 	msg := ""

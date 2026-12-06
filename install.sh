@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# DNS-UI installer and updater, pacman style. It takes no options: run it as root and answer
+# UDNS installer and updater, pacman style. It takes no options: run it as root and answer
 # the questions.
 #
 # From a source checkout, run bash setup.sh instead.
 #
-# It installs the latest GitHub release. On a server that already has DNS-UI it updates it when
+# It installs the latest GitHub release. On a server that already has UDNS it updates it when
 # a newer release exists, and keeps all its data. To install a build of your own instead (from
-# build.sh), name it in DNS_UI_BIN: DNS_UI_BIN=./dist/dns-ui-linux-amd64 bash install.sh
+# build.sh), name it in UDNS_BIN: UDNS_BIN=./dist/udns-linux-amd64 bash install.sh
 set -euo pipefail
 export LC_ALL=C
 
 REPO=UDPING/UDNS
-BIN=/usr/local/bin/dns-ui
-DIR=/etc/dns-ui
+BIN=/usr/local/bin/udns
+DIR=/etc/udns
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   BOLD=$'\e[1m' BLUE=$'\e[1;34m' RED=$'\e[1;31m' YELLOW=$'\e[1;33m' OFF=$'\e[0m'
@@ -174,15 +174,15 @@ free_port() {
 # --- checks --------------------------------------------------------------------------------
 
 [ "$(id -u)" = 0 ] || die "run this as root"
-[ -d /run/systemd/system ] || die "DNS-UI needs systemd"
+[ -d /run/systemd/system ] || die "UDNS needs systemd"
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
   aarch64 | arm64) ARCH=arm64 ;;
-  *) die "unsupported CPU: $(uname -m) (DNS-UI runs on amd64 and arm64)" ;;
+  *) die "unsupported CPU: $(uname -m) (UDNS runs on amd64 and arm64)" ;;
 esac
 # work files sit next to where the binary goes: /tmp may be mounted noexec
 mkdir -p /usr/local/bin
-TMP=$(mktemp -d /usr/local/bin/.dns-ui-install.XXXXXX)
+TMP=$(mktemp -d /usr/local/bin/.udns-install.XXXXXX)
 if ! command -v curl >/dev/null 2>&1; then
   msg "Installing curl..."
   pkg_install curl
@@ -190,7 +190,7 @@ fi
 
 # an existing install is updated and keeps its data
 OLD='' ROLE=''
-if [ -f "$DIR/dns-ui.db" ] || [ -f "$DIR/node/node.json" ]; then
+if [ -f "$DIR/udns.db" ] || [ -f "$DIR/node/node.json" ]; then
   ROLE=panel
   if [ -f "$DIR/node/node.json" ]; then ROLE=node; fi
   OLD=$("$BIN" version 2>/dev/null | awk '{ print $2 }') || true
@@ -213,22 +213,22 @@ newer() {
   [ "$(printf '%s\n%s\n' "$ab" "$bb" | sort -V | tail -n 1)" = "$ab" ]
 }
 
-# VERSION and SIZE of the latest release, or FILE and VERSION of the binary in DNS_UI_BIN
-# (copied to $TMP/dns-ui)
+# VERSION and SIZE of the latest release, or FILE and VERSION of the binary in UDNS_BIN
+# (copied to $TMP/udns)
 VERSION='' SIZE=0 FILE=''
 find_release() {
-  local a=${DNS_UI_BIN:-} hdrs
+  local a=${UDNS_BIN:-} hdrs
   if [ -n "$a" ]; then
-    [ -f "$a" ] || die "DNS_UI_BIN: no such file: $a"
+    [ -f "$a" ] || die "UDNS_BIN: no such file: $a"
     # the ELF machine field, since qemu can make a binary for another CPU run here
     case $(od -An -tx1 -j18 -N2 "$a" 2>/dev/null | tr -d ' \n') in
       3e00) [ "$ARCH" = amd64 ] || die "$a is for amd64, this server is $ARCH" ;;
       b700) [ "$ARCH" = arm64 ] || die "$a is for arm64, this server is $ARCH" ;;
-      *) die "$a is not a DNS-UI binary for this server ($ARCH)" ;;
+      *) die "$a is not a UDNS binary for this server ($ARCH)" ;;
     esac
-    cp "$a" "$TMP/dns-ui" && chmod 755 "$TMP/dns-ui"
-    VERSION=$("$TMP/dns-ui" version 2>/dev/null | awk '{ print $2 }') || VERSION=''
-    [ -n "$VERSION" ] || die "$a is not a DNS-UI binary for this server ($ARCH)"
+    cp "$a" "$TMP/udns" && chmod 755 "$TMP/udns"
+    VERSION=$("$TMP/udns" version 2>/dev/null | awk '{ print $2 }') || VERSION=''
+    [ -n "$VERSION" ] || die "$a is not a UDNS binary for this server ($ARCH)"
     FILE=$(realpath "$a")
     return
   fi
@@ -238,8 +238,8 @@ find_release() {
   VERSION=$(tr -d '\r' <<<"$hdrs" | sed -n 's#^[Ll]ocation: .*/tag/##p')
   [ -n "$VERSION" ] || die "github.com/$REPO has no release yet; run bash setup.sh from the checkout"
   [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "unexpected release name: $VERSION"
-  SIZE=$(remote_size "https://github.com/$REPO/releases/download/$VERSION/dns-ui-linux-$ARCH")
-  [ "$SIZE" != 0 ] || die "release $VERSION has no dns-ui-linux-$ARCH"
+  SIZE=$(remote_size "https://github.com/$REPO/releases/download/$VERSION/udns-linux-$ARCH")
+  [ "$SIZE" != 0 ] || die "release $VERSION has no udns-linux-$ARCH"
 }
 
 # the address this server uses to reach the internet, like the panel finds it (no lookup service)
@@ -364,7 +364,7 @@ ask_ssl() {
 
 confirm() {
   echo
-  printf '%sPackages (1)%s dns-ui-%s\n\n' "$BOLD" "$OFF" "$VERSION"
+  printf '%sPackages (1)%s udns-%s\n\n' "$BOLD" "$OFF" "$VERSION"
   if [ -n "$OLD" ]; then label "Installed:" "$OLD ($ROLE)"; fi
   if [ -n "$FILE" ]; then
     label "Source:" "$FILE"
@@ -387,7 +387,7 @@ confirm() {
   fi
   if [ -n "$FILE" ] && [ "$OLD" = "$VERSION" ]; then
     echo
-    warn "dns-ui $VERSION is installed already, reinstalling"
+    warn "udns $VERSION is installed already, reinstalling"
   fi
   if [ "$SSL_MODE" != none ]; then
     echo
@@ -404,14 +404,14 @@ confirm() {
 find_release
 if [ -n "$OLD" ] && [ -z "$FILE" ] && [ "$OLD" != unknown ]; then
   if [ "$OLD" = "$VERSION" ]; then
-    msg "DNS-UI $OLD is installed ($ROLE) and up to date"
+    msg "UDNS $OLD is installed ($ROLE) and up to date"
     exit 0
   fi
   if ! newer "$VERSION" "$OLD"; then
-    msg "DNS-UI $OLD is installed ($ROLE), newer than the latest release ($VERSION)"
+    msg "UDNS $OLD is installed ($ROLE), newer than the latest release ($VERSION)"
     exit 0
   fi
-  msg "DNS-UI $OLD is installed ($ROLE), $VERSION is available"
+  msg "UDNS $OLD is installed ($ROLE), $VERSION is available"
 fi
 if [ -z "$OLD" ]; then
   ask_signin
@@ -428,39 +428,39 @@ fi
 
 if [ -z "$FILE" ]; then
   base="https://github.com/$REPO/releases/download/$VERSION"
-  msg "Retrieving DNS-UI $VERSION..."
-  download "$base/dns-ui-linux-$ARCH" "$TMP/dns-ui" "dns-ui-linux-$ARCH" "$SIZE" ||
-    die "failed to download dns-ui-linux-$ARCH"
+  msg "Retrieving UDNS $VERSION..."
+  download "$base/udns-linux-$ARCH" "$TMP/udns" "udns-linux-$ARCH" "$SIZE" ||
+    die "failed to download udns-linux-$ARCH"
   msg "Checking integrity..."
-  if [ "$SIZE" != 0 ] && [ "$(fsize "$TMP/dns-ui")" != "$SIZE" ]; then
-    die "dns-ui-linux-$ARCH: the download is incomplete"
+  if [ "$SIZE" != 0 ] && [ "$(fsize "$TMP/udns")" != "$SIZE" ]; then
+    die "udns-linux-$ARCH: the download is incomplete"
   fi
   sums=$(curl -fsSL "$base/sha256sums.txt") || die "cannot download sha256sums.txt of release $VERSION"
-  want=$(awk -v f="dns-ui-linux-$ARCH" '$2 == f || $2 == "*" f { print $1 }' <<<"$sums")
-  got=$(sha256sum "$TMP/dns-ui" | cut -d' ' -f1)
-  [ -n "$want" ] || die "sha256sums.txt has no line for dns-ui-linux-$ARCH"
-  [ "$want" = "$got" ] || die "dns-ui-linux-$ARCH: checksum mismatch, the download is broken"
-  chmod 755 "$TMP/dns-ui"
-  "$TMP/dns-ui" version >/dev/null 2>&1 || die "the downloaded binary does not run on this server"
+  want=$(awk -v f="udns-linux-$ARCH" '$2 == f || $2 == "*" f { print $1 }' <<<"$sums")
+  got=$(sha256sum "$TMP/udns" | cut -d' ' -f1)
+  [ -n "$want" ] || die "sha256sums.txt has no line for udns-linux-$ARCH"
+  [ "$want" = "$got" ] || die "udns-linux-$ARCH: checksum mismatch, the download is broken"
+  chmod 755 "$TMP/udns"
+  "$TMP/udns" version >/dev/null 2>&1 || die "the downloaded binary does not run on this server"
 fi
 
 n=2
 [ -n "$OLD" ] || n=3
-msg "Installing DNS-UI $VERSION..."
+msg "Installing UDNS $VERSION..."
 echo "(1/$n) Copying the binary to $BIN..."
-systemctl stop dns-ui >/dev/null 2>&1 || true
-install -m 755 "$TMP/dns-ui" "$BIN"
+systemctl stop udns >/dev/null 2>&1 || true
+install -m 755 "$TMP/udns" "$BIN"
 mkdir -p "$DIR"
 chmod 700 "$DIR"
 echo "(2/$n) Writing the systemd service..."
-cat >/etc/systemd/system/dns-ui.service <<'UNIT'
+cat >/etc/systemd/system/udns.service <<'UNIT'
 [Unit]
-Description=DNS-UI
+Description=UDNS
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/dns-ui run
+ExecStart=/usr/local/bin/udns run
 Restart=always
 RestartSec=2
 SuccessExitStatus=3
@@ -473,7 +473,7 @@ systemctl daemon-reload
 if [ -z "$OLD" ]; then
   echo "(3/$n) Saving the sign-in and panel address..."
   # the password goes in the environment, which ps does not show to other users
-  DNS_UI_PASSWORD=$PASS quiet "saving the sign-in" "$BIN" setting --username "$USER_NAME" \
+  UDNS_PASSWORD=$PASS quiet "saving the sign-in" "$BIN" setting --username "$USER_NAME" \
     --port "$PORT" --path "$WPATH"
   if [ "$SSL_MODE" != none ]; then
     if "$BIN" setting -h 2>&1 | grep -q -- '-ssl'; then
@@ -496,30 +496,30 @@ signin() {
   label "Username:" "$USER_NAME"
   label "Password:" "$PASS"
   echo
-  echo "Save these now: the password is not shown again. Run dns-ui for the menu."
+  echo "Save these now: the password is not shown again. Run udns for the menu."
 }
 
-msg "Starting DNS-UI..."
+msg "Starting UDNS..."
 STARTED=$(date +%s)
-systemctl enable dns-ui >/dev/null 2>&1
-systemctl restart dns-ui
+systemctl enable udns >/dev/null 2>&1
+systemctl restart udns
 sleep 2
-if ! systemctl is-active --quiet dns-ui; then
-  error "DNS-UI did not start. Its last log lines:"
-  journalctl -u dns-ui -n 15 --no-pager >&2 || true
+if ! systemctl is-active --quiet udns; then
+  error "UDNS did not start. Its last log lines:"
+  journalctl -u udns -n 15 --no-pager >&2 || true
   if command -v ss >/dev/null 2>&1 && ss -lunH 2>/dev/null | awk '{ print $4 }' | grep -Eq '(^|:)53$'; then
-    warn "something else uses port 53: stop it so DNS-UI can answer DNS"
+    warn "something else uses port 53: stop it so UDNS can answer DNS"
   fi
   if [ -z "$OLD" ]; then
     echo
-    msg "The sign-in was saved: use it once DNS-UI runs"
+    msg "The sign-in was saved: use it once UDNS runs"
     signin
   fi
   exit 1
 fi
 
 if [ -n "$OLD" ]; then
-  msg "DNS-UI is updated to $("$BIN" version | awk '{ print $2 }')"
+  msg "UDNS is updated to $("$BIN" version | awk '{ print $2 }')"
   exit 0
 fi
 
@@ -530,7 +530,7 @@ if [ "$SSL_MODE" != none ]; then
   for _ in $(seq 1 60); do
     sleep 2
     if "$BIN" uri 2>/dev/null | grep -q '^https://'; then got=1; break; fi
-    why=$(journalctl -u dns-ui --since "@$STARTED" -o cat 2>/dev/null | grep 'certificate renewal failed' |
+    why=$(journalctl -u udns --since "@$STARTED" -o cat 2>/dev/null | grep 'certificate renewal failed' |
       tail -n 1 | sed -n 's/.* err=//p' | sed 's/^"//; s/"$//') || why=''
     if [ -n "$why" ]; then break; fi
   done
@@ -542,6 +542,6 @@ if [ "$SSL_MODE" != none ]; then
   fi
 fi
 
-msg "DNS-UI $VERSION is installed"
+msg "UDNS $VERSION is installed"
 signin
 if [ "$SSL_MODE" = none ]; then echo "To use HTTPS later, open Settings > SSL."; fi
