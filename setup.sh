@@ -128,7 +128,8 @@ main() {
   [[ -n $required ]] || die 'Could not determine the required Go version.'
   setup_go "$required"
   setup_node
-  GOTOOLCHAIN=local bash build.sh --local "$arch"
+  GOTOOLCHAIN=local GOPROXY="${GOPROXY:-https://proxy.golang.org|https://goproxy.cn|https://mirrors.aliyun.com/goproxy|direct}" \
+    bash build.sh --local "$arch"
   as_root env "UDNS_BIN=$PWD/dist/udns-linux-$arch" bash install.sh
 }
 
