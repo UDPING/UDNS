@@ -20,7 +20,7 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/version"
 )
 
-const releasesAPI = "https://api.github.com/repos/Sir-MmD/dns-ui/releases/latest"
+const releasesAPI = "https://api.github.com/repos/" + version.ReleaseRepo + "/releases/latest"
 
 func versionString() string { return version.Version }
 
@@ -220,7 +220,7 @@ func binarySum(ctx context.Context, arch string) (string, error) {
 	if arch == runtime.GOARCH {
 		return exeSum()
 	}
-	sums, err := downloadBytes(ctx, "https://github.com/Sir-MmD/dns-ui/releases/download/"+version.Version+"/sha256sums.txt")
+	sums, err := downloadBytes(ctx, releaseDownloads+version.Version+"/sha256sums.txt")
 	if err != nil {
 		return "", err
 	}

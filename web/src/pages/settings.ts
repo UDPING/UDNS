@@ -1,5 +1,5 @@
 import { $, ago, bytes, closeModals, confirmBox, dateOnly, del, esc, fail, get, icon, openModal, post, put, refreshStatus, start, toast } from '../common';
-import { bindSvc, refresh as refreshDns } from '../svc';
+import { bindSvc, onDnsStatus, refresh as refreshDns } from '../svc';
 
 interface Listener { proto: string; ip: string; port: number; path?: string; enabled: boolean }
 interface Settings {
@@ -127,6 +127,15 @@ start(async () => {
 
   // ---- DNS server ----
   bindSvc();
+  const count = new Intl.NumberFormat();
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
+  onDnsStatus(status => {
+    const hits = status.cache_hits ?? 0;
+    const lookups = hits + (status.cache_misses ?? 0);
+    $('dns-hit-rate').textContent = lookups ? percent.format(hits / lookups) : '—';
+    $('dns-cache-size').textContent = status.cache === undefined ? '—' : count.format(status.cache);
+    $('dns-coalesced').textContent = status.coalesced === undefined ? '—' : count.format(status.coalesced);
+  });
   function fillDNS() {
     $('lsn').innerHTML = S.dns.listeners.map((l, i) => '<tr><td><b>' + NAMES[l.proto][0] + '</b><small>' + NAMES[l.proto][1] + '</small></td>'
       + '<td><input class="input mono" data-l="' + i + '" data-k="ip" value="' + esc(l.ip) + '"></td>'
@@ -298,9 +307,9 @@ start(async () => {
           return { proto: l.proto, ip: q('ip')!.value.trim(), port: +q('port')!.value, path: q('path') ? q('path')!.value.trim() : '', enabled: q('enabled')!.checked };
         });
         const body = { listeners: ls, upstreams: $<HTMLTextAreaElement>('d-ups').value.split('\n').map(x => x.trim()).filter(Boolean), cache: inp('d-cache').checked, ttl: +inp('d-ttl').value || 60 };
-        const r = await put<{ warning?: string }>('settings/dns', body);
+        const r = await put<{ warning?: string; listeners_restarted?: boolean }>('settings/dns', body);
         S.dns = Object.assign(S.dns, body);
-        if (r.warning) toast(r.warning, 'err'); else toast('Saved, listeners restarted');
+        if (r.warning) toast(r.warning, 'err'); else toast(r.listeners_restarted ? 'Saved, listeners restarted' : 'DNS settings saved');
         setTimeout(refreshDns, 800);
       } else if (sec === 'geo') { await put('settings/geo', { interval_h: +sel('geo-int').value }); toast('Saved'); }
       else if (sec === 'telegram') { await put('settings/telegram', tgBody()); toast('Saved'); }

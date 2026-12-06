@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,8 +199,8 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		}
 	case config.KeyDNS:
 		old := config.LoadDNS(w.p.DB)
-		oldDoH := dohListener(old) // before decoding: v shares old's listener slice
 		v := old
+		v.Listeners = slices.Clone(old.Listeners)
 		if err := json.Unmarshal(body, &v); err != nil {
 			fail(err.Error())
 			return
@@ -247,12 +248,13 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		v.Stopped = old.Stopped
 		w.p.DB.PutJSON(config.KeyDNS, v)
 		w.p.Rebuild()
-		if running, _, _ := w.p.DNS.Running(); running {
+		if !v.Stopped && !slices.Equal(old.Listeners, v.Listeners) {
+			out["listeners_restarted"] = true
 			if err := w.p.DNS.Start(v); err != nil {
 				out["warning"] = err.Error()
 			}
 		}
-		if oldDoH != dohListener(v) {
+		if dohListener(old) != dohListener(v) {
 			w.restart() // DoH lives on the web server
 		}
 		w.audit(r, "change", "Settings changed", "DNS server", "saved")
@@ -349,7 +351,10 @@ func (w *webServer) dnsStatus(rw http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, x)
 	}
-	writeJSON(rw, map[string]any{"running": running, "since": since.Unix(), "stopped": cfg.Stopped, "listeners": out, "queries": w.p.DNS.Total(), "cache": w.p.DNS.Resolver().CacheLen()})
+	res := w.p.DNS.Resolver()
+	hits, misses, coalesced := res.CacheStats()
+	writeJSON(rw, map[string]any{"running": running, "since": since.Unix(), "stopped": cfg.Stopped, "listeners": out,
+		"queries": w.p.DNS.Total(), "cache": res.CacheLen(), "cache_hits": hits, "cache_misses": misses, "coalesced": coalesced})
 }
 
 func (w *webServer) dnsAction(rw http.ResponseWriter, r *http.Request) {

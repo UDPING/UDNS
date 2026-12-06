@@ -119,10 +119,17 @@
             </div>
             <div class="set-card">
               <div class="set-title">Resolving</div>
-              <div class="set-row" style="align-items:flex-start"><div><b>Upstream servers</b><small>Used for everything not in a DNS group. One per line: 9.9.9.9, tls://8.8.8.8, https://1.1.1.1/dns-query</small></div><div class="ctl"><textarea class="textarea mono" rows="3" id="d-ups"></textarea></div></div>
-              <div class="set-row"><div><b>Cache</b></div><div class="ctl"><label class="switch"><input type="checkbox" id="d-cache" aria-label="Cache"><i></i></label></div></div>
+              <div class="set-row" style="align-items:flex-start"><div><b>Upstream servers</b><small>One per line, in priority order. Use a reliable primary measured from this server, then a fallback with the same filtering policy.</small></div><div class="ctl"><textarea class="textarea mono" rows="3" id="d-ups" aria-label="Upstream servers" placeholder="9.9.9.9&#10;tls://dns.quad9.net&#10;https://dns.quad9.net/dns-query"></textarea></div></div>
+              <div class="set-row"><div><b>Cache</b><small>Speeds up repeat lookups and shares work across simultaneous requests.</small></div><div class="ctl"><label class="switch"><input type="checkbox" id="d-cache" aria-label="Cache"><i></i></label></div></div>
               <div class="set-row"><div><b>Answer TTL</b><small>For names in DNS groups, in seconds.</small></div><div class="ctl"><input class="input mono" id="d-ttl"></div></div>
               <div class="set-foot"><button class="btn btn--primary" data-save="dns">Save</button></div>
+            </div>
+            <div class="set-card">
+              <div class="set-title">Resolver performance</div>
+              <div class="set-row"><div><b>Cache hit rate</b><small>Share of eligible lookups answered from cache.</small></div><span class="mono" id="dns-hit-rate">—</span></div>
+              <div class="set-row"><div><b>Cache slots used</b><small>Expired answers are not served.</small></div><span class="mono" id="dns-cache-size">—</span></div>
+              <div class="set-row"><div><b>Duplicate lookups merged</b><small>Requests that joined a lookup already in progress.</small></div><span class="mono" id="dns-coalesced">—</span></div>
+              <p class="help">DNS latency affects lookups, not in-match ping. Compare direct play and Layer 4 forwarding using the game's latency and packet-loss indicators.</p>
             </div>
           </section>
 

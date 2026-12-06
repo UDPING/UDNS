@@ -3,6 +3,8 @@ package dnssrv
 import (
 	"net/netip"
 	"sort"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Sir-MmD/dns-ui/internal/match"
 )
@@ -48,6 +50,8 @@ type Policy struct {
 	TTL       uint32
 	exact     map[netip.Addr]*ClientRule
 	prefixes  []prefixRule
+	recent    sync.Map
+	stored    atomic.Uint64
 }
 
 // NewPolicy returns an empty policy (public mode, no groups).

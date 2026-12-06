@@ -3,6 +3,7 @@ import { duration, fail, get, openModal, post, toast } from './common';
 
 export interface DnsStatus {
   running: boolean; since: number; stopped: boolean;
+  cache?: number; cache_hits?: number; cache_misses?: number; coalesced?: number;
   listeners: { proto: string; ip: string; port: number; path?: string; enabled: boolean; up: boolean; error?: string }[];
 }
 

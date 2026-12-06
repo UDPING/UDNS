@@ -119,10 +119,12 @@ func (p *Panel) Rebuild() {
 	if s.dns.Cache {
 		cache = 50000
 	}
-	if r, err := resolver.New(s.dns.Upstreams, cache); err == nil {
-		p.DNS.SetResolver(r)
-	} else {
-		p.Log.Error("bad upstream", "comp", "dns", "err", err)
+	if !p.DNS.Resolver().MatchesConfig(s.dns.Upstreams, cache) {
+		if r, err := resolver.New(s.dns.Upstreams, cache); err == nil {
+			p.DNS.SetResolver(r)
+		} else {
+			p.Log.Error("bad upstream", "comp", "dns", "err", err)
+		}
 	}
 	p.Log.Info("rules loaded", "comp", "dns", "groups", len(pol.Groups), "rules", pol.Matcher.Rules)
 

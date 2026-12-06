@@ -215,7 +215,7 @@ func (p *Panel) loadCert() error {
 type mapper struct{ p *Panel }
 
 func (m mapper) MapL4(ctx context.Context, nodeID, groupID int64, pool, client netip.Addr, name string) error {
-	if n, err := m.p.DB.LocalNode(); err == nil && n.ID == nodeID {
+	if nodeID != 0 && m.p.Engine.Config().NodeID == nodeID {
 		_, err := m.p.Engine.MapL4(ctx, groupID, client, name)
 		return err
 	}

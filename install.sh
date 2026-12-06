@@ -2,7 +2,7 @@
 # DNS-UI installer and updater, pacman style. It takes no options: run it as root and answer
 # the questions.
 #
-#   bash <(curl -fsSL https://raw.githubusercontent.com/Sir-MmD/dns-ui/main/install.sh)
+# From a source checkout, run bash setup.sh instead.
 #
 # It installs the latest GitHub release. On a server that already has DNS-UI it updates it when
 # a newer release exists, and keeps all its data. To install a build of your own instead (from
@@ -10,7 +10,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-REPO=Sir-MmD/dns-ui
+REPO=UDPING/UDNS
 BIN=/usr/local/bin/dns-ui
 DIR=/etc/dns-ui
 
@@ -234,9 +234,9 @@ find_release() {
   fi
   msg "Checking the latest release..."
   hdrs=$(curl -fsI -m 15 "https://github.com/$REPO/releases/latest" 2>/dev/null) ||
-    die "cannot reach github.com to find the latest release"
+    die "cannot find a release at github.com/$REPO; run bash setup.sh from the checkout to build from source"
   VERSION=$(tr -d '\r' <<<"$hdrs" | sed -n 's#^[Ll]ocation: .*/tag/##p')
-  [ -n "$VERSION" ] || die "github.com/$REPO has no release yet"
+  [ -n "$VERSION" ] || die "github.com/$REPO has no release yet; run bash setup.sh from the checkout"
   [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "unexpected release name: $VERSION"
   SIZE=$(remote_size "https://github.com/$REPO/releases/download/$VERSION/dns-ui-linux-$ARCH")
   [ "$SIZE" != 0 ] || die "release $VERSION has no dns-ui-linux-$ARCH"

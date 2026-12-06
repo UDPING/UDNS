@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds DNS-UI for Linux, pacman style. It takes no options: run ./build.sh and answer the
-# questions (the version, then the architectures). It then downloads the newest geo files,
+# Builds DNS-UI for Linux. Run ./build.sh to choose the version and architectures, or pass
+# --local amd64 or --local arm64 for a source install. It downloads the newest geo files,
 # builds the web panel into the binary and writes the binaries and sha256sums.txt to dist/.
 set -euo pipefail
 export LC_ALL=C
@@ -37,7 +37,7 @@ human() {
     printf (i == 1 ? "%d %s" : "%.1f %s"), b, u[i] }'
 }
 
-fsize() { if [ -f "$1" ]; then stat -c %s "$1"; else echo 0; fi; }
+fsize() { if [ -f "$1" ]; then stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; else echo 0; fi; }
 
 now() { printf '%s' "${EPOCHREALTIME:-$(date +%s.%N)}"; } # EPOCHREALTIME needs bash 5
 
@@ -210,7 +210,7 @@ download() {
 }
 
 sync_geo() {
-  local tag f want new=()
+  local tag f want
   rm -f "$GEO"/*.tmp
   tag=$(curl -fsSI "$GEO_REL/latest" | tr -d '\r' | sed -n 's#^[Ll]ocation: .*/tag/##p') || true
   [ -n "$tag" ] || die "cannot reach $GEO_REL"
@@ -226,10 +226,11 @@ sync_geo() {
     download "$GEO_REL/download/$tag/$f" "$TMP/$f" "$f" || die "failed to download $f"
     [ "$(sha256sum "$TMP/$f" | cut -d' ' -f1)" = "$want" ] ||
       die "$f: checksum mismatch, the download is broken"
-    new+=("$f")
   done
   # both files are checked before either one replaces the old copy
-  for f in "${new[@]}"; do mv "$TMP/$f" "$GEO/$f"; done
+  for f in geosite.dat geoip.dat; do
+    if [ -f "$TMP/$f" ]; then mv "$TMP/$f" "$GEO/$f"; fi
+  done
   echo "$tag" >"$GEO/version.txt"
 }
 
@@ -305,10 +306,20 @@ fi
 
 VERSION=''
 TARGETS=()
-ask_version
-echo
-choose TARGETS "There are ${#ARCHES[@]} architectures available:" "${ARCHES[@]}"
-confirm
+case ${1:-} in
+  --local)
+    [[ $# == 2 && ( $2 == amd64 || $2 == arm64 ) ]] || die 'usage: ./build.sh --local amd64|arm64'
+    VERSION=v0.1.0-dev
+    TARGETS=("$2")
+    ;;
+  '')
+    ask_version
+    echo
+    choose TARGETS "There are ${#ARCHES[@]} architectures available:" "${ARCHES[@]}"
+    confirm
+    ;;
+  *) die 'usage: ./build.sh [--local amd64|arm64]' ;;
+esac
 sync_geo
 build_web
 build_binaries

@@ -216,8 +216,10 @@ func (e *Engine) apply(cfg Config) error {
 			bps int64
 		}{p.Masked(), t.Bps})
 	}
-	if r, err := resolver.New(cfg.Upstreams, 20000); err == nil {
-		e.res.Store(r)
+	if !e.res.Load().MatchesConfig(cfg.Upstreams, 20000) {
+		if r, err := resolver.New(cfg.Upstreams, 20000); err == nil {
+			e.res.Store(r)
+		}
 	}
 	e.cfg.Store(c)
 	e.buckets.Clear()
@@ -249,17 +251,16 @@ func (e *Engine) MapL4(ctx context.Context, groupID int64, client netip.Addr, na
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	var real netip.Addr
+	candidates := ips[:0]
 	for _, ip := range ips {
 		if e.allowedDest(ip) {
-			real = ip
-			break
+			candidates = append(candidates, ip)
 		}
 	}
-	if !real.IsValid() {
+	if len(candidates) == 0 {
 		return netip.Addr{}, fmt.Errorf("%s has no public address", name)
 	}
-	return real, e.l4.mapClient(groupID, client, real)
+	return e.l4.mapClient(ctx, groupID, client, candidates)
 }
 
 // Stats returns counters since the previous call.

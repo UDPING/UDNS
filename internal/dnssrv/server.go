@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"log/slog"
 	"net"
@@ -51,14 +52,14 @@ type Server struct {
 	running bool
 	started time.Time
 	status  []ListenerStatus
-	recent  sync.Map // l4 mapping cache: mapKey -> mapSeen
-	stored  atomic.Int64
 	total   atomic.Int64
 	l4fail  atomic.Int64
 
 	inflight chan struct{} // queries being answered, to drop floods instead of piling up
 	mapSem   chan struct{} // Layer 4 mappings being installed
-	mapRate  rateGate      // new Layer 4 mappings per second
+	mapLocks [256]chan struct{}
+	mapSeed  maphash.Seed
+	mapRate  rateGate // new Layer 4 mappings per second
 	rrl      rrl
 }
 
@@ -84,7 +85,10 @@ type ListenerStatus struct {
 func New(log *slog.Logger, lg *logs.Logs, country Country, mapper Mapper, certs func() *tls.Certificate) *Server {
 	s := &Server{log: log, logs: lg, country: country, mapper: mapper, certs: certs,
 		inflight: make(chan struct{}, 4096), mapSem: make(chan struct{}, 16),
-		mapRate: rateGate{rate: 200, burst: 1000}}
+		mapRate: rateGate{rate: 200, burst: 1000}, mapSeed: maphash.MakeSeed()}
+	for index := range s.mapLocks {
+		s.mapLocks[index] = make(chan struct{}, 1)
+	}
 	s.policy.Store(NewPolicy())
 	r, _ := resolver.New(nil, 20000)
 	s.resolver.Store(r)
@@ -94,7 +98,6 @@ func New(log *slog.Logger, lg *logs.Logs, country Country, mapper Mapper, certs 
 // SetPolicy swaps the policy (groups, targets, clients) live.
 func (s *Server) SetPolicy(p *Policy) {
 	s.policy.Store(p)
-	s.recent.Clear()
 }
 
 // Policy returns the policy in use.
@@ -118,12 +121,16 @@ func (s *Server) Total() int64 { return s.total.Load() }
 
 // Start opens the enabled listeners (DoH is served by the panel web server, not here).
 func (s *Server) Start(cfg config.DNS) error {
-	s.Stop()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.stopLocked()
 	s.status = nil
 	var errs []string
+	var dohEnabled bool
 	for _, l := range cfg.Listeners {
+		if l.Proto == "doh" && l.Enabled {
+			dohEnabled = true
+		}
 		if !l.Enabled || l.Proto == "doh" || l.Proto == "doq" {
 			if l.Enabled && l.Proto == "doq" {
 				s.status = append(s.status, ListenerStatus{Proto: l.Proto, Addr: hostPort(l.IP, l.Port), Error: "DNS over QUIC is not available in this version"})
@@ -142,7 +149,7 @@ func (s *Server) Start(cfg config.DNS) error {
 		}
 		s.status = append(s.status, st)
 	}
-	s.running = len(s.servers) > 0
+	s.running = dohEnabled || len(s.servers) > 0
 	s.started = time.Now()
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
@@ -266,6 +273,10 @@ func (s *Server) listen(proto, addr string) (*dns.Server, error) {
 func (s *Server) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.stopLocked()
+}
+
+func (s *Server) stopLocked() {
 	for _, srv := range s.servers {
 		srv.Shutdown()
 	}
@@ -326,29 +337,56 @@ func (s *Server) serve(w dns.ResponseWriter, r *dns.Msg, proto string) {
 
 // mapL4 installs a Layer 4 mapping, with a limit on how many start each second and run at
 // once, so a flood of spoofed queries cannot queue up without end.
-func (s *Server) mapL4(ctx context.Context, g *GroupRule, client netip.Addr, name string) error {
-	if !s.mapRate.allow() {
-		return errors.New("too many new Layer 4 mappings, try again")
+func (s *Server) mapL4(ctx context.Context, p *Policy, g *GroupRule, client netip.Addr, name string) error {
+	if s.mapper == nil || !client.Is4() || !g.Pool.Is4() {
+		return errors.New("Layer 4 requires an IPv4 client and pool")
 	}
 	mctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	key := mapKey{g.ID, client}
+	lock := s.mapLocks[maphash.Comparable(s.mapSeed, key)%uint64(len(s.mapLocks))]
+	select {
+	case lock <- struct{}{}:
+		defer func() { <-lock }()
+	case <-mctx.Done():
+		return mctx.Err()
+	}
+	if s.policy.Load() != p {
+		return errors.New("Layer 4 policy changed, retry lookup")
+	}
+	if value, ok := p.recent.Load(key); ok {
+		seen := value.(mapSeen)
+		if seen.name == name && time.Since(seen.at) <= 60*time.Second {
+			return nil
+		}
+	}
+	if !s.mapRate.allow() {
+		return errors.New("too many new Layer 4 mappings, try again")
+	}
 	select {
 	case s.mapSem <- struct{}{}:
 		defer func() { <-s.mapSem }()
 	case <-mctx.Done():
 		return mctx.Err()
 	}
-	return s.mapper.MapL4(mctx, g.NodeID, g.ID, g.Pool, client, name)
+	if err := s.mapper.MapL4(mctx, g.NodeID, g.ID, g.Pool, client, name); err != nil {
+		return err
+	}
+	if s.policy.Load() != p {
+		return errors.New("Layer 4 policy changed, retry lookup")
+	}
+	p.remember(key, name)
+	return nil
 }
 
 // remember stores a mapping in the cache and now and then drops old ones.
-func (s *Server) remember(key mapKey, name string) {
+func (p *Policy) remember(key mapKey, name string) {
 	now := time.Now()
-	s.recent.Store(key, mapSeen{name, now})
-	if s.stored.Add(1)%4096 == 0 {
-		s.recent.Range(func(k, v any) bool {
+	p.recent.Store(key, mapSeen{name, now})
+	if p.stored.Add(1)%4096 == 0 {
+		p.recent.Range(func(k, v any) bool {
 			if now.Sub(v.(mapSeen).at) > 2*time.Minute {
-				s.recent.Delete(k)
+				p.recent.CompareAndDelete(k, v)
 			}
 			return true
 		})
@@ -357,11 +395,18 @@ func (s *Server) remember(key mapKey, name string) {
 
 // Answer builds the reply to one query from a client. It is shared by every listener.
 func (s *Server) Answer(ctx context.Context, r *dns.Msg, client netip.Addr, proto string) *dns.Msg {
-	if r == nil || len(r.Question) != 1 || r.Response {
+	if r == nil {
+		return &dns.Msg{MsgHdr: dns.MsgHdr{Response: true, Rcode: dns.RcodeFormatError}}
+	}
+	if len(r.Question) != 1 || r.Response {
 		m := new(dns.Msg)
 		m.SetRcode(r, dns.RcodeFormatError)
 		return m
 	}
+	if r.Opcode != dns.OpcodeQuery {
+		return new(dns.Msg).SetRcode(r, dns.RcodeNotImplemented)
+	}
+	client = client.Unmap()
 	start := time.Now()
 	s.total.Add(1)
 	q := r.Question[0]
@@ -385,7 +430,7 @@ func (s *Server) Answer(ctx context.Context, r *dns.Msg, client netip.Addr, prot
 		return m
 	}
 
-	if gid := p.Matcher.Match(q.Name); gid != 0 && cl.Allows(gid) {
+	if gid := p.Matcher.Match(q.Name); q.Qclass == dns.ClassINET && gid != 0 && cl.Allows(gid) {
 		if g := p.Groups[gid]; g != nil {
 			if m, handled := s.group(ctx, r, p, g, client, &entry); handled {
 				return m
@@ -427,21 +472,14 @@ func (s *Server) group(ctx context.Context, r *dns.Msg, p *Policy, g *GroupRule,
 		if g.Layer == logs.L4 {
 			ip = g.Pool
 			hdr.Ttl = 30
-			if s.mapper != nil && client.Is4() {
-				// one mapping per client and group: a name of the group other than the last
-				// one looked up must re-point it
-				key, name := mapKey{g.ID, client}, strings.TrimSuffix(q.Name, ".")
-				if v, ok := s.recent.Load(key); !ok || v.(mapSeen).name != name || time.Since(v.(mapSeen).at) > 60*time.Second {
-					if err := s.mapL4(ctx, g, client, name); err != nil {
-						s.l4fail.Add(1)
-						s.log.Warn("l4 mapping failed", "group", g.Name, "client", client, "name", q.Name, "err", err)
-						m.Rcode = dns.RcodeServerFailure
-						e.Rcode = dns.RcodeServerFailure
-						e.Answer = "mapping failed"
-						return m, true
-					}
-					s.remember(key, name)
-				}
+			name := strings.TrimSuffix(strings.ToLower(q.Name), ".")
+			if err := s.mapL4(ctx, p, g, client, name); err != nil {
+				s.l4fail.Add(1)
+				s.log.Warn("l4 mapping failed", "group", g.Name, "client", client, "name", q.Name, "err", err)
+				m.Rcode = dns.RcodeServerFailure
+				e.Rcode = dns.RcodeServerFailure
+				e.Answer = "mapping failed"
+				return m, true
 			}
 		} else {
 			ip = t.Addr4
@@ -492,9 +530,14 @@ func (s *Server) ServeDoH(w http.ResponseWriter, r *http.Request, client netip.A
 	var err error
 	switch r.Method {
 	case http.MethodGet:
-		raw, err = base64.RawURLEncoding.DecodeString(r.URL.Query().Get("dns"))
+		encoded := r.URL.Query().Get("dns")
+		if len(encoded) > base64.RawURLEncoding.EncodedLen(dns.MaxMsgSize) {
+			http.Error(w, "DNS message too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		raw, err = base64.RawURLEncoding.DecodeString(encoded)
 	case http.MethodPost:
-		raw, err = io.ReadAll(io.LimitReader(r.Body, 65535))
+		raw, err = io.ReadAll(io.LimitReader(r.Body, dns.MaxMsgSize+1))
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -503,9 +546,20 @@ func (s *Server) ServeDoH(w http.ResponseWriter, r *http.Request, client netip.A
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	if len(raw) > dns.MaxMsgSize {
+		http.Error(w, "DNS message too large", http.StatusRequestEntityTooLarge)
+		return
+	}
 	q := new(dns.Msg)
 	if err := q.Unpack(raw); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	select {
+	case s.inflight <- struct{}{}:
+		defer func() { <-s.inflight }()
+	default:
+		http.Error(w, "DNS server busy", http.StatusServiceUnavailable)
 		return
 	}
 	s.mu.Lock()

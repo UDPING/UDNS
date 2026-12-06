@@ -10,17 +10,26 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
+)
+
+const (
+	defaultUpstream = "1.1.1.1"
+	queryBudget     = 6 * time.Second
+	upstreamUDPSize = 1232
+	maxPending      = 4096
+	maxCachedSize   = 4096
 )
 
 // Upstream is one parsed upstream server.
@@ -33,10 +42,19 @@ type Upstream struct {
 	last  atomic.Int64 // unix nanoseconds of the last failure
 }
 
-// down: failed 3 times in a row, the last time less than 30 seconds ago. After that the
-// upstream gets one more chance at its place in the order, so a recovered server is used again.
 func (u *Upstream) down() bool {
-	return u.fails.Load() >= 3 && time.Since(time.Unix(0, u.last.Load())) < 30*time.Second
+	var cooldown time.Duration
+	switch u.fails.Load() {
+	case 0:
+		return false
+	case 1:
+		cooldown = time.Second
+	case 2:
+		cooldown = 5 * time.Second
+	default:
+		cooldown = 30 * time.Second
+	}
+	return time.Since(time.Unix(0, u.last.Load())) < cooldown
 }
 
 // ParseUpstream accepts 9.9.9.9, 9.9.9.9:53, udp://, tcp://, tls://host[:853], https://host/path.
@@ -45,8 +63,9 @@ func ParseUpstream(s string) (*Upstream, error) {
 	u := &Upstream{Raw: s}
 	switch {
 	case strings.HasPrefix(s, "https://"):
-		if _, err := url.Parse(s); err != nil {
-			return nil, err
+		parsed, err := url.Parse(s)
+		if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+			return nil, fmt.Errorf("bad HTTPS upstream %q", s)
 		}
 		u.kind, u.url = "https", s
 		return u, nil
@@ -59,9 +78,15 @@ func ParseUpstream(s string) (*Upstream, error) {
 	default:
 		u.kind, u.addr = "udp", withPort(s, "53")
 	}
-	host, _, err := net.SplitHostPort(u.addr)
-	if err != nil || host == "" {
+	host, port, err := net.SplitHostPort(u.addr)
+	portNumber, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || host == "" || portErr != nil || portNumber == 0 || strings.ContainsAny(host, "/?#@ \t\r\n") {
 		return nil, fmt.Errorf("bad upstream %q", s)
+	}
+	if strings.Contains(host, ":") {
+		if _, err := netip.ParseAddr(host); err != nil {
+			return nil, fmt.Errorf("bad upstream %q", s)
+		}
 	}
 	return u, nil
 }
@@ -70,18 +95,27 @@ func withPort(h, port string) string {
 	if _, _, err := net.SplitHostPort(h); err == nil {
 		return h
 	}
-	if strings.Count(h, ":") > 1 && !strings.HasPrefix(h, "[") {
-		return "[" + h + "]:" + port
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = h[1 : len(h)-1]
 	}
-	return h + ":" + port
+	return net.JoinHostPort(h, port)
 }
 
 // Resolver queries upstreams in order, moving past ones that fail.
 type Resolver struct {
-	ups    []*Upstream
-	cache  *Cache
-	http   *http.Client
-	dialer *net.Dialer
+	ups       []*Upstream
+	cache     *Cache
+	http      *http.Client
+	dialer    *net.Dialer
+	mu        sync.Mutex
+	active    map[answerKey]*exchange
+	coalesced atomic.Uint64
+}
+
+type exchange struct {
+	done chan struct{}
+	msg  *dns.Msg
+	err  error
 }
 
 // New builds a resolver. cacheSize 0 disables the cache.
@@ -98,11 +132,12 @@ func New(upstreams []string, cacheSize int) (*Resolver, error) {
 		r.ups = append(r.ups, u)
 	}
 	if len(r.ups) == 0 {
-		u, _ := ParseUpstream("1.1.1.1")
+		u, _ := ParseUpstream(defaultUpstream)
 		r.ups = append(r.ups, u)
 	}
 	if cacheSize > 0 {
 		r.cache = NewCache(cacheSize)
+		r.active = make(map[answerKey]*exchange)
 	}
 	r.http = &http.Client{
 		Timeout: 4 * time.Second,
@@ -115,6 +150,27 @@ func New(upstreams []string, cacheSize int) (*Resolver, error) {
 		},
 	}
 	return r, nil
+}
+
+// MatchesConfig reports whether a settings refresh can keep this resolver and its warm cache.
+func (r *Resolver) MatchesConfig(upstreams []string, cacheSize int) bool {
+	if (r.cache == nil && cacheSize > 0) || (r.cache != nil && r.cache.max != cacheSize) {
+		return false
+	}
+	index := 0
+	for _, raw := range upstreams {
+		if raw = strings.TrimSpace(raw); raw == "" {
+			continue
+		}
+		if index >= len(r.ups) || r.ups[index].Raw != raw {
+			return false
+		}
+		index++
+	}
+	if index == 0 {
+		return len(r.ups) == 1 && r.ups[0].Raw == defaultUpstream
+	}
+	return index == len(r.ups)
 }
 
 // Upstreams returns the configured upstreams.
@@ -134,58 +190,163 @@ func (r *Resolver) CacheLen() int {
 	return r.cache.Len()
 }
 
+// CacheStats reports lookup outcomes since this resolver was configured.
+func (r *Resolver) CacheStats() (hits, misses int64, coalesced uint64) {
+	if r.cache != nil {
+		hits, misses = r.cache.HitRate()
+	}
+	return hits, misses, r.coalesced.Load()
+}
+
 // Exchange answers q from the cache or the upstreams. cached reports a cache hit.
-func (r *Resolver) Exchange(ctx context.Context, q *dns.Msg) (resp *dns.Msg, cached bool, err error) {
-	if len(q.Question) != 1 {
+func (r *Resolver) Exchange(ctx context.Context, q *dns.Msg) (*dns.Msg, bool, error) {
+	if q == nil || len(q.Question) != 1 {
 		return nil, false, errors.New("one question expected")
 	}
-	key := cacheKey(q)
-	if r.cache != nil {
-		if m := r.cache.Get(key); m != nil {
-			m.Id = q.Id
-			return m, true, nil
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	opt := q.IsEdns0()
+	if r.cache == nil || q.Opcode != dns.OpcodeQuery || len(q.Answer)+len(q.Ns) != 0 || len(q.Extra) > 1 ||
+		(len(q.Extra) != 0 && (opt == nil || len(opt.Option) != 0 || opt.Version() != 0)) {
+		m, err := r.resolve(ctx, q.Copy())
+		return replyTo(m, q), false, err
+	}
+	key := cacheKey(q, opt)
+	if m := r.cache.lookup(key); m != nil {
+		r.cache.hits.Add(1)
+		return replyTo(m, q), true, nil
+	}
+
+	r.mu.Lock()
+	pending := r.active[key]
+	if pending == nil {
+		if m := r.cache.lookup(key); m != nil {
+			r.mu.Unlock()
+			r.cache.hits.Add(1)
+			return replyTo(m, q), true, nil
+		}
+		if len(r.active) >= maxPending {
+			r.mu.Unlock()
+			r.cache.miss.Add(1)
+			return nil, false, errors.New("too many pending DNS lookups")
+		}
+		pending = &exchange{done: make(chan struct{})}
+		r.active[key] = pending
+		go r.fill(context.WithoutCancel(ctx), key, pending, q.Copy())
+	} else {
+		r.coalesced.Add(1)
+	}
+	r.mu.Unlock()
+	r.cache.miss.Add(1)
+	select {
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	case <-pending.done:
+		if pending.msg == nil {
+			return nil, false, pending.err
+		}
+		return replyTo(pending.msg.Copy(), q), false, pending.err
+	}
+}
+
+func replyTo(m, q *dns.Msg) *dns.Msg {
+	if m != nil {
+		m.Id = q.Id
+		m.Question[0] = q.Question[0]
+		m.RecursionDesired = q.RecursionDesired
+		if q.IsEdns0() == nil {
+			if m.Rcode > 15 {
+				return new(dns.Msg).SetRcode(q, dns.RcodeServerFailure)
+			}
+			m.Extra = slices.DeleteFunc(m.Extra, func(rr dns.RR) bool { return rr.Header().Rrtype == dns.TypeOPT })
 		}
 	}
-	out := q.Copy()
+	return m
+}
+
+func (r *Resolver) fill(ctx context.Context, key answerKey, pending *exchange, q *dns.Msg) {
+	pending.msg, pending.err = r.resolve(ctx, q)
+	r.mu.Lock()
+	if pending.msg != nil {
+		r.cache.Put(key, pending.msg)
+	}
+	delete(r.active, key)
+	close(pending.done)
+	r.mu.Unlock()
+}
+
+func (r *Resolver) resolve(ctx context.Context, out *dns.Msg) (*dns.Msg, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryBudget)
+	defer cancel()
 	out.Id = dns.Id()
 	out.RecursionDesired = true
-	if out.IsEdns0() == nil {
-		out.SetEdns0(1232, false)
+	if opt := out.IsEdns0(); opt == nil {
+		out.SetEdns0(upstreamUDPSize, false)
+	} else {
+		opt.SetUDPSize(upstreamUDPSize)
 	}
 	var last error
-	// healthy upstreams first, in the configured order
-	order := make([]*Upstream, 0, len(r.ups))
-	for _, u := range r.ups {
-		if !u.down() {
-			order = append(order, u)
-		}
-	}
+	var failure *dns.Msg
+	var backup *Upstream
 	for _, u := range r.ups {
 		if u.down() {
-			order = append(order, u)
-		}
-	}
-	for _, u := range order {
-		m, err := r.one(ctx, u, out)
-		if err != nil {
-			last = err
-			u.last.Store(time.Now().UnixNano())
-			if u.fails.Add(1) > 50 {
-				u.fails.Store(3)
+			if backup == nil || u.last.Load() < backup.last.Load() {
+				backup = u
 			}
 			continue
 		}
-		u.fails.Store(0)
-		m.Id = q.Id
-		if r.cache != nil && (m.Rcode == dns.RcodeSuccess || m.Rcode == dns.RcodeNameError) && !m.Truncated {
-			r.cache.Put(key, m)
+		m, err := r.attempt(ctx, u, out)
+		if err != nil {
+			last = err
+			continue
 		}
-		return m, false, nil
+		if m.Rcode != dns.RcodeServerFailure {
+			return m, nil
+		}
+		failure = m
+	}
+	if backup != nil && ctx.Err() == nil {
+		m, err := r.attempt(ctx, backup, out)
+		if err == nil {
+			return m, nil
+		}
+		last = err
+	}
+	if failure != nil {
+		return failure, nil
 	}
 	if last == nil {
 		last = errors.New("no upstream")
 	}
-	return nil, false, last
+	return nil, last
+}
+
+func (r *Resolver) attempt(ctx context.Context, u *Upstream, q *dns.Msg) (*dns.Msg, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m, err := r.one(ctx, u, q)
+	if err == nil && !matchingReply(m, q) {
+		err = errors.New("upstream answer does not match query")
+	}
+	if err == nil {
+		u.fails.Store(0)
+	} else if ctx.Err() == nil {
+		u.last.Store(time.Now().UnixNano())
+		if u.fails.Add(1) > 50 {
+			u.fails.Store(3)
+		}
+	}
+	return m, err
+}
+
+func matchingReply(m, q *dns.Msg) bool {
+	if m == nil || !m.Response || m.Id != q.Id || m.Opcode != q.Opcode || len(m.Question) != 1 {
+		return false
+	}
+	want, got := q.Question[0], m.Question[0]
+	return got.Qtype == want.Qtype && got.Qclass == want.Qclass && strings.EqualFold(got.Name, want.Name)
 }
 
 func (r *Resolver) one(ctx context.Context, u *Upstream, q *dns.Msg) (*dns.Msg, error) {
@@ -197,7 +358,10 @@ func (r *Resolver) one(ctx context.Context, u *Upstream, q *dns.Msg) (*dns.Msg, 
 		if err != nil {
 			return nil, err
 		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u.url, bytes.NewReader(b))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.url, bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
 		req.Header.Set("Content-Type", "application/dns-message")
 		req.Header.Set("Accept", "application/dns-message")
 		resp, err := r.http.Do(req)
@@ -208,9 +372,12 @@ func (r *Resolver) one(ctx context.Context, u *Upstream, q *dns.Msg) (*dns.Msg, 
 		if resp.StatusCode != 200 {
 			return nil, fmt.Errorf("%s: %s", u.url, resp.Status)
 		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 65535))
+		body, err := io.ReadAll(io.LimitReader(resp.Body, dns.MaxMsgSize+1))
 		if err != nil {
 			return nil, err
+		}
+		if len(body) > dns.MaxMsgSize {
+			return nil, errors.New("oversized DNS response")
 		}
 		m := new(dns.Msg)
 		if err := m.Unpack(body); err != nil {
@@ -227,9 +394,9 @@ func (r *Resolver) one(ctx context.Context, u *Upstream, q *dns.Msg) (*dns.Msg, 
 		m, _, err := c.ExchangeContext(ctx, q, u.addr)
 		return m, err
 	default:
-		c := &dns.Client{Net: "udp", Timeout: 2 * time.Second, UDPSize: 1232}
+		c := &dns.Client{Net: "udp", Timeout: 2 * time.Second, UDPSize: upstreamUDPSize}
 		m, _, err := c.ExchangeContext(ctx, q, u.addr)
-		if err == nil && m.Truncated {
+		if err == nil && matchingReply(m, q) && m.Truncated {
 			c = &dns.Client{Net: "tcp", Timeout: 3 * time.Second}
 			m, _, err = c.ExchangeContext(ctx, q, u.addr)
 		}
@@ -256,11 +423,11 @@ func (r *Resolver) LookupIP(ctx context.Context, name string, v6 bool) ([]netip.
 	for _, rr := range m.Answer {
 		switch a := rr.(type) {
 		case *dns.A:
-			if ip, ok := netip.AddrFromSlice(a.A.To4()); ok {
+			if ip, ok := netip.AddrFromSlice(a.A.To4()); ok && !v6 {
 				out = append(out, ip)
 			}
 		case *dns.AAAA:
-			if ip, ok := netip.AddrFromSlice(a.AAAA); ok {
+			if ip, ok := netip.AddrFromSlice(a.AAAA); ok && v6 && !ip.Is4In6() {
 				out = append(out, ip)
 			}
 		}
@@ -279,88 +446,122 @@ type entry struct {
 	expire time.Time
 }
 
+type answerKey struct {
+	name                    string
+	typ, class, flags       uint16
+	edns                    bool
+	wantAD, disableChecking bool
+}
+
 // Cache is a size-capped answer cache with TTL countdown.
 type Cache struct {
-	mu   sync.Mutex
+	mu   sync.RWMutex
 	max  int
-	m    map[string]*entry
+	m    map[answerKey]*entry
+	fifo []answerKey
+	next int
 	hits atomic.Int64
 	miss atomic.Int64
 }
 
-func NewCache(max int) *Cache { return &Cache{max: max, m: map[string]*entry{}} }
+func NewCache(max int) *Cache { return &Cache{max: max, m: make(map[answerKey]*entry)} }
 
-func cacheKey(q *dns.Msg) string {
+func cacheKey(q *dns.Msg, opt *dns.OPT) answerKey {
 	qq := q.Question[0]
-	do := false
-	if o := q.IsEdns0(); o != nil {
-		do = o.Do()
+	var flags uint16
+	if opt != nil {
+		flags = uint16(opt.Hdr.Ttl)
 	}
-	return fmt.Sprintf("%s|%d|%d|%t|%t", strings.ToLower(qq.Name), qq.Qtype, qq.Qclass, do, q.CheckingDisabled)
+	return answerKey{strings.ToLower(qq.Name), qq.Qtype, qq.Qclass, flags, opt != nil, q.AuthenticatedData, q.CheckingDisabled}
 }
 
-func minTTL(m *dns.Msg) uint32 {
+func minTTL(m *dns.Msg, key answerKey) (uint32, bool) {
+	if m.Truncated || (m.Rcode != dns.RcodeSuccess && m.Rcode != dns.RcodeNameError) {
+		return 0, false
+	}
+	if opt := m.IsEdns0(); opt != nil && len(opt.Option) != 0 {
+		return 0, false
+	}
+	hasType := slices.ContainsFunc(m.Answer, func(rr dns.RR) bool { return rr.Header().Rrtype == key.typ })
+	negative := m.Rcode == dns.RcodeNameError || len(m.Answer) == 0
+	if !hasType && key.typ != dns.TypeANY && key.typ != dns.TypeCNAME {
+		negative = negative || slices.ContainsFunc(m.Ns, func(rr dns.RR) bool { return rr.Header().Rrtype == dns.TypeSOA })
+	}
 	ttl := uint32(3600)
-	n := 0
-	for _, sec := range [][]dns.RR{m.Answer, m.Ns} {
+	hasSOA := false
+	for _, sec := range [][]dns.RR{m.Answer, m.Ns, m.Extra} {
 		for _, rr := range sec {
-			if rr.Header().Rrtype == dns.TypeOPT {
+			header := rr.Header()
+			switch header.Rrtype {
+			case dns.TypeOPT:
 				continue
+			case dns.TypeTSIG:
+				return 0, false
 			}
-			n++
-			t := rr.Header().Ttl
-			if rr.Header().Rrtype == dns.TypeSOA {
-				if soa, ok := rr.(*dns.SOA); ok && soa.Minttl < t {
-					t = soa.Minttl
-				}
-			}
-			if t < ttl {
-				ttl = t
-			}
+			ttl = min(ttl, header.Ttl)
 		}
 	}
-	if n == 0 {
-		return 30
+	if negative {
+		for _, rr := range m.Ns {
+			if soa, ok := rr.(*dns.SOA); ok {
+				hasSOA = true
+				ttl = min(ttl, soa.Minttl)
+			}
+		}
+		if !hasSOA {
+			return 0, false
+		}
 	}
-	return ttl
+	return ttl, negative
 }
 
-func (c *Cache) Put(key string, m *dns.Msg) {
-	ttl := minTTL(m)
-	if ttl == 0 {
+func (c *Cache) Put(key answerKey, m *dns.Msg) {
+	ttl, negative := minTTL(m, key)
+	if ttl == 0 || c.max <= 0 || m.Len() > maxCachedSize {
 		return
 	}
 	now := time.Now()
-	c.mu.Lock()
-	if len(c.m) >= c.max {
-		// drop about a tenth, expired first, then random entries
-		n := 0
-		for k, e := range c.m {
-			if e.expire.Before(now) || rand.IntN(10) == 0 {
-				delete(c.m, k)
-				n++
-			}
-			if n > c.max/10 {
-				break
+	copy := m.Copy()
+	if negative {
+		for _, rr := range copy.Ns {
+			if soa, ok := rr.(*dns.SOA); ok {
+				soa.Hdr.Ttl = min(soa.Hdr.Ttl, soa.Minttl)
 			}
 		}
 	}
-	c.m[key] = &entry{msg: m.Copy(), stored: now, expire: now.Add(time.Duration(ttl) * time.Second)}
+	c.mu.Lock()
+	if _, exists := c.m[key]; !exists {
+		if len(c.fifo) < c.max {
+			c.fifo = append(c.fifo, key)
+		} else {
+			delete(c.m, c.fifo[c.next])
+			c.fifo[c.next] = key
+			c.next++
+			if c.next == c.max {
+				c.next = 0
+			}
+		}
+	}
+	c.m[key] = &entry{msg: copy, stored: now, expire: now.Add(time.Duration(ttl) * time.Second)}
 	c.mu.Unlock()
 }
 
-func (c *Cache) Get(key string) *dns.Msg {
-	c.mu.Lock()
+func (c *Cache) lookup(key answerKey) *dns.Msg {
+	c.mu.RLock()
 	e := c.m[key]
-	c.mu.Unlock()
-	now := time.Now()
-	if e == nil || e.expire.Before(now) {
-		c.miss.Add(1)
+	c.mu.RUnlock()
+	if e == nil {
 		return nil
 	}
-	c.hits.Add(1)
+	now := time.Now()
+	if !now.Before(e.expire) {
+		return nil
+	}
 	m := e.msg.Copy()
 	age := uint32(now.Sub(e.stored).Seconds())
+	if age == 0 {
+		return m
+	}
 	for _, sec := range [][]dns.RR{m.Answer, m.Ns, m.Extra} {
 		for _, rr := range sec {
 			h := rr.Header()
@@ -370,7 +571,7 @@ func (c *Cache) Get(key string) *dns.Msg {
 			if h.Ttl > age {
 				h.Ttl -= age
 			} else {
-				h.Ttl = 1
+				h.Ttl = 0
 			}
 		}
 	}
@@ -378,8 +579,8 @@ func (c *Cache) Get(key string) *dns.Msg {
 }
 
 func (c *Cache) Len() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return len(c.m)
 }
 
@@ -389,6 +590,9 @@ func (c *Cache) HitRate() (int64, int64) { return c.hits.Load(), c.miss.Load() }
 // Flush empties the cache.
 func (c *Cache) Flush() {
 	c.mu.Lock()
-	c.m = map[string]*entry{}
+	clear(c.m)
+	clear(c.fifo)
+	c.fifo = c.fifo[:0]
+	c.next = 0
 	c.mu.Unlock()
 }

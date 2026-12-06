@@ -269,7 +269,7 @@ func (w *webServer) routes() []route {
 
 		// ---- DNS server ----
 		{Method: "GET", Path: "/dns", Group: "DNS server", Title: "DNS server state", Auth: admin, Desc: "Whether it runs, since when, each listener with any error, the queries answered and the cache size.",
-			Returns: `{"running": true, "since": 1796556000, "stopped": false, "listeners": [{"proto": "udp", "ip": "0.0.0.0", "port": 53, "enabled": true, "up": true}], "queries": 1834420, "cache": 9120}`, h: w.dnsStatus},
+			Returns: `{"running": true, "since": 1796556000, "stopped": false, "listeners": [{"proto": "udp", "ip": "0.0.0.0", "port": 53, "enabled": true, "up": true}], "queries": 1834420, "cache": 9120, "cache_hits": 1400120, "cache_misses": 128410, "coalesced": 1650}`, h: w.dnsStatus},
 		dnsAction("start", "Start the DNS server", "Starts it after a stop."),
 		dnsAction("stop", "Stop the DNS server", "Clients get no answers until it starts again; it stays stopped across restarts."),
 		dnsAction("restart", "Restart the DNS server", "Opens every listener again."),

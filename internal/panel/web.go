@@ -23,6 +23,7 @@ import (
 
 	"github.com/Sir-MmD/dns-ui/internal/config"
 	"github.com/Sir-MmD/dns-ui/internal/store"
+	"github.com/Sir-MmD/dns-ui/internal/version"
 	"github.com/Sir-MmD/dns-ui/internal/webui"
 )
 
@@ -323,7 +324,7 @@ func (w *webServer) renderNodeSh(base string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf(nodeSh, base, versionString(), runtime.GOARCH, sum), nil
+	return fmt.Sprintf(nodeSh, base, versionString(), runtime.GOARCH, sum, releaseDownloads), nil
 }
 
 var (
@@ -356,6 +357,8 @@ func exeSum() (string, error) {
 	return exeSumVal, exeSumErr
 }
 
+const releaseDownloads = "https://github.com/" + version.ReleaseRepo + "/releases/download/"
+
 const nodeSh = `#!/usr/bin/env bash
 # DNS-UI node installer. Run the install command from the panel's Nodes page: it checks this
 # file's SHA-256 and passes the join token (bash node.sh --join TOKEN [--port 2097]).
@@ -364,6 +367,7 @@ PANEL=%q
 VERSION=%q
 PANEL_ARCH=%q
 PANEL_SUM=%q
+RELEASE_DOWNLOADS=%q
 TOKEN=""; PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -390,7 +394,7 @@ fi
 if [ "$ARCH" = "$PANEL_ARCH" ]; then
   URL="${PANEL}dl/dns-ui-linux-${ARCH}"; SUM=$PANEL_SUM; INSECURE=-k
 else
-  URL="https://github.com/Sir-MmD/dns-ui/releases/download/${VERSION}/dns-ui-linux-${ARCH}"; SUM=""; INSECURE=""
+  URL="${RELEASE_DOWNLOADS}${VERSION}/dns-ui-linux-${ARCH}"; SUM=""; INSECURE=""
 fi
 NEW=/usr/local/bin/dns-ui.new
 echo "Downloading DNS-UI $VERSION ($ARCH)..."
@@ -428,7 +432,7 @@ echo "Node joined. The panel shows it online in a few seconds."
 // binary serves this program to new nodes (another CPU type is fetched from GitHub releases).
 func (w *webServer) binary(rw http.ResponseWriter, r *http.Request, arch string) {
 	if arch != runtime.GOARCH {
-		http.Redirect(rw, r, "https://github.com/Sir-MmD/dns-ui/releases/download/"+versionString()+"/dns-ui-linux-"+arch, http.StatusFound)
+		http.Redirect(rw, r, releaseDownloads+versionString()+"/dns-ui-linux-"+arch, http.StatusFound)
 		return
 	}
 	exe, err := os.Executable()
